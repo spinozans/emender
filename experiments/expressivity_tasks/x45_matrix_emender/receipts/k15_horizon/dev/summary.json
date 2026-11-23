@@ -1,0 +1,513 @@
+{
+  "config": {
+    "1024": {
+      "weights": {
+        "base": 0,
+        "depth8": 4,
+        "backoff": 2,
+        "current": 3,
+        "newest": 3,
+        "aggregate": 2
+      },
+      "pair": [
+        "newest",
+        "backoff"
+      ]
+    },
+    "4096": {
+      "weights": {
+        "base": 0,
+        "depth8": 4,
+        "backoff": 3,
+        "current": 3,
+        "newest": 3,
+        "aggregate": 3
+      },
+      "pair": [
+        "newest",
+        "backoff"
+      ]
+    }
+  },
+  "gate": {
+    "short": [
+      -0.0865694124153481,
+      -0.13509865990274808,
+      -0.03718433563668507,
+      64
+    ],
+    "long": [
+      -0.12556549530576713,
+      -0.1959261515557347,
+      -0.058531184800436,
+      64
+    ],
+    "interaction": [
+      -0.038996082890419045,
+      -0.08545333510164867,
+      0.005619356289773722,
+      64
+    ],
+    "cost_ratio": 0.9993690564797655,
+    "passed": false
+  },
+  "panels": "761ecd5002a8a1865b456545780a1ad96c0639b1a185e0195316144908cf5859",
+  "rows": "10175587fbd94e09435b9cfef705820e82595d2bc5f3aef32d1225d2d344f46c",
+  "seconds": 542.5314987953752,
+  "feasible": false,
+  "median_length": 7791.0,
+  "summary": {
+    "1024": {
+      "base": {
+        "nll": 1.568657878509086,
+        "total_ms_per_byte_mean_p95doc": [
+          55.10571614422588,
+          55.263823934365064
+        ],
+        "warm_ms_mean_p95byte": [
+          55.10571614422588,
+          55.39441667497158
+        ],
+        "memory_ms_mean_p95byte": [
+          0.0,
+          0.0
+        ],
+        "prefill_ms": [
+          0.0,
+          0.0
+        ],
+        "cpu_ms_per_target": 0.0,
+        "native_peak_kib": 0,
+        "work_total": {}
+      },
+      "depth8": {
+        "nll": 1.3973289224561027,
+        "total_ms_per_byte_mean_p95doc": [
+          55.524692793142094,
+          55.70572859724052
+        ],
+        "warm_ms_mean_p95byte": [
+          55.24555735178183,
+          55.53692649118602
+        ],
+        "memory_ms_mean_p95byte": [
+          0.1398412075559463,
+          0.14340481720864773
+        ],
+        "prefill_ms": [
+          16.584827448241413,
+          18.749671755358577
+        ],
+        "cpu_ms_per_target": 0.4147697753906867,
+        "native_peak_kib": 7804,
+        "work_total": {
+          "append": 6080,
+          "seal": 64,
+          "branch": 4096
+        }
+      },
+      "backoff": {
+        "nll": 1.3805621354181636,
+        "total_ms_per_byte_mean_p95doc": [
+          55.644291876660645,
+          55.858116860326845
+        ],
+        "warm_ms_mean_p95byte": [
+          55.3738005314699,
+          55.65941985696554
+        ],
+        "memory_ms_mean_p95byte": [
+          0.2680843872440164,
+          0.33246586099267006
+        ],
+        "prefill_ms": [
+          16.064208510215394,
+          18.76822579652071
+        ],
+        "cpu_ms_per_target": 0.5350783691407011,
+        "native_peak_kib": 7808,
+        "work_total": {
+          "append": 6080,
+          "seal": 64,
+          "branch": 9476
+        }
+      },
+      "current": {
+        "nll": 1.4650427698234443,
+        "total_ms_per_byte_mean_p95doc": [
+          55.46430139884251,
+          55.66729351703543
+        ],
+        "warm_ms_mean_p95byte": [
+          55.14631245682722,
+          55.436405120417476
+        ],
+        "memory_ms_mean_p95byte": [
+          0.04059631260133756,
+          0.05991500802338123
+        ],
+        "prefill_ms": [
+          19.109166125417687,
+          21.9039395917207
+        ],
+        "cpu_ms_per_target": 0.35316210937494247,
+        "native_peak_kib": 7700,
+        "work_total": {
+          "append": 6080,
+          "locate": 5283,
+          "sealed_rows": 627,
+          "tail_starts": 2461554,
+          "positions": 7134,
+          "seal": 64,
+          "handle_checks": 3616
+        }
+      },
+      "newest": {
+        "nll": 1.467131547833512,
+        "total_ms_per_byte_mean_p95doc": [
+          55.47656736234785,
+          55.683416863757884
+        ],
+        "warm_ms_mean_p95byte": [
+          55.15903269633782,
+          55.4466072935611
+        ],
+        "memory_ms_mean_p95byte": [
+          0.0533165521119372,
+          0.07477519102394581
+        ],
+        "prefill_ms": [
+          19.08019719121512,
+          22.20003646798432
+        ],
+        "cpu_ms_per_target": 0.3657619628906067,
+        "native_peak_kib": 7712,
+        "work_total": {
+          "append": 6080,
+          "locate": 5283,
+          "sealed_rows": 627,
+          "tail_starts": 2461554,
+          "positions": 7134,
+          "seal": 64,
+          "handle_checks": 7072
+        }
+      },
+      "aggregate": {
+        "nll": 1.4790668929723707,
+        "total_ms_per_byte_mean_p95doc": [
+          55.51344588957363,
+          55.72367783897789
+        ],
+        "warm_ms_mean_p95byte": [
+          55.19809994075331,
+          55.489580146968365
+        ],
+        "memory_ms_mean_p95byte": [
+          0.09238379652742879,
+          0.13811001554131508
+        ],
+        "prefill_ms": [
+          18.953231265186332,
+          21.861968468874693
+        ],
+        "cpu_ms_per_target": 0.4016777343749502,
+        "native_peak_kib": 7692,
+        "work_total": {
+          "append": 6080,
+          "locate": 5283,
+          "sealed_rows": 627,
+          "tail_starts": 2461554,
+          "positions": 7134,
+          "seal": 64,
+          "handle_checks": 20000
+        }
+      },
+      "contrasts": {
+        "calibrated:newest-backoff:all": [
+          4096,
+          -0.08656941241534809
+        ],
+        "calibrated:newest-backoff:control_only": [
+          2959,
+          -0.1452998507217669
+        ],
+        "calibrated:newest-backoff:overlap": [
+          660,
+          0.11417264398854926
+        ],
+        "calibrated:newest-backoff:disagree": [
+          189,
+          -0.20070819170106993
+        ],
+        "fixed05:newest-current:all": [
+          4096,
+          -0.00013494877118633693
+        ],
+        "fixed05:newest-current:overlap": [
+          640,
+          0.0
+        ],
+        "fixed05:aggregate-newest:all": [
+          4096,
+          0.005403043386571984
+        ],
+        "fixed05:aggregate-newest:overlap": [
+          660,
+          0.0007678907205836581
+        ],
+        "fixed05:aggregate-newest:incremental": [
+          159,
+          0.13600036374725558
+        ],
+        "fixed05:newest-current:incremental": [
+          20,
+          -0.0276375083389618
+        ],
+        "fixed05:aggregate-newest:disagree": [
+          6,
+          0.0844679792642024
+        ]
+      },
+      "by_length": {
+        "shorter": [
+          -0.04914856656013569,
+          -0.12199737290081972,
+          0.02392825082191493,
+          32
+        ],
+        "longer": [
+          -0.12399025827056047,
+          -0.18806852329714094,
+          -0.059846463093163084,
+          32
+        ]
+      }
+    },
+    "4096": {
+      "base": {
+        "nll": 1.568657878509086,
+        "total_ms_per_byte_mean_p95doc": [
+          54.96355987156676,
+          55.216070494498126
+        ],
+        "warm_ms_mean_p95byte": [
+          54.96355987156676,
+          55.38619635626674
+        ],
+        "memory_ms_mean_p95byte": [
+          0.0,
+          0.0
+        ],
+        "prefill_ms": [
+          0.0,
+          0.0
+        ],
+        "cpu_ms_per_target": 0.0,
+        "native_peak_kib": 0,
+        "work_total": {}
+      },
+      "depth8": {
+        "nll": 1.339507804106407,
+        "total_ms_per_byte_mean_p95doc": [
+          57.09356570628188,
+          57.59536198020214
+        ],
+        "warm_ms_mean_p95byte": [
+          55.153537580054035,
+          55.54755171760917
+        ],
+        "memory_ms_mean_p95byte": [
+          0.1899777084872767,
+          0.1659574918448925
+        ],
+        "prefill_ms": [
+          122.83509619010147,
+          142.20072231255472
+        ],
+        "cpu_ms_per_target": 2.128499755859322,
+        "native_peak_kib": 8544,
+        "work_total": {
+          "append": 12224,
+          "seal": 256,
+          "branch": 4096
+        }
+      },
+      "backoff": {
+        "nll": 1.3072561935929414,
+        "total_ms_per_byte_mean_p95doc": [
+          57.201826064783745,
+          57.73125339546823
+        ],
+        "warm_ms_mean_p95byte": [
+          55.26995977629667,
+          55.67454476840794
+        ],
+        "memory_ms_mean_p95byte": [
+          0.30639990472991485,
+          0.3619480412453413
+        ],
+        "prefill_ms": [
+          122.34641284157988,
+          141.82188641279936
+        ],
+        "cpu_ms_per_target": 2.2374047851562073,
+        "native_peak_kib": 8492,
+        "work_total": {
+          "append": 12224,
+          "seal": 256,
+          "branch": 8482
+        }
+      },
+      "current": {
+        "nll": 1.431557719085704,
+        "total_ms_per_byte_mean_p95doc": [
+          57.15649199919426,
+          57.67299699582509
+        ],
+        "warm_ms_mean_p95byte": [
+          55.01502532615632,
+          55.44718843884766
+        ],
+        "memory_ms_mean_p95byte": [
+          0.05146545458956098,
+          0.0801600981503725
+        ],
+        "prefill_ms": [
+          135.77724189963192,
+          154.72672837786376
+        ],
+        "cpu_ms_per_target": 2.1946955566405832,
+        "native_peak_kib": 8524,
+        "work_total": {
+          "append": 12224,
+          "locate": 18987,
+          "sealed_rows": 56377,
+          "tail_starts": 9194720,
+          "positions": 78256,
+          "seal": 256,
+          "handle_checks": 3968
+        }
+      },
+      "newest": {
+        "nll": 1.4328216888987084,
+        "total_ms_per_byte_mean_p95doc": [
+          57.16573494328259,
+          57.70885231249849
+        ],
+        "warm_ms_mean_p95byte": [
+          55.02735070945164,
+          55.45744393020868
+        ],
+        "memory_ms_mean_p95byte": [
+          0.0637908378848806,
+          0.09101303294301033
+        ],
+        "prefill_ms": [
+          135.58102343813516,
+          155.79304937273264
+        ],
+        "cpu_ms_per_target": 2.203842041015619,
+        "native_peak_kib": 8460,
+        "work_total": {
+          "append": 12224,
+          "locate": 18987,
+          "sealed_rows": 56377,
+          "tail_starts": 9194720,
+          "positions": 78256,
+          "seal": 256,
+          "handle_checks": 7241
+        }
+      },
+      "aggregate": {
+        "nll": 1.425110001240307,
+        "total_ms_per_byte_mean_p95doc": [
+          57.209876542856364,
+          57.70166032962152
+        ],
+        "warm_ms_mean_p95byte": [
+          55.073552205840315,
+          55.507772136479616
+        ],
+        "memory_ms_mean_p95byte": [
+          0.10999233427355648,
+          0.16510835848748684
+        ],
+        "prefill_ms": [
+          135.4537302540848,
+          155.15819750726223
+        ],
+        "cpu_ms_per_target": 2.247566650390596,
+        "native_peak_kib": 8432,
+        "work_total": {
+          "append": 12224,
+          "locate": 18987,
+          "sealed_rows": 56377,
+          "tail_starts": 9194720,
+          "positions": 78256,
+          "seal": 256,
+          "handle_checks": 20352
+        }
+      },
+      "contrasts": {
+        "calibrated:newest-backoff:all": [
+          4096,
+          -0.12556549530576716
+        ],
+        "calibrated:newest-backoff:overlap": [
+          837,
+          -0.034118360484371855
+        ],
+        "calibrated:newest-backoff:control_only": [
+          3084,
+          -0.15750946856258205
+        ],
+        "calibrated:newest-backoff:disagree": [
+          257,
+          -0.11111699504054179
+        ],
+        "fixed05:newest-current:all": [
+          4096,
+          -9.079194506690302e-05
+        ],
+        "fixed05:newest-current:overlap": [
+          823,
+          0.0
+        ],
+        "fixed05:aggregate-newest:all": [
+          4096,
+          0.005834408844290972
+        ],
+        "fixed05:aggregate-newest:overlap": [
+          837,
+          -0.0005683459596642673
+        ],
+        "fixed05:aggregate-newest:incremental": [
+          162,
+          0.15045335922502973
+        ],
+        "fixed05:newest-current:incremental": [
+          14,
+          -0.026563129071002483
+        ],
+        "fixed05:aggregate-newest:disagree": [
+          3,
+          -0.15856852274633057
+        ]
+      },
+      "by_length": {
+        "shorter": [
+          -0.05785912465240931,
+          -0.15090607528728545,
+          0.02394516442813884,
+          32
+        ],
+        "longer": [
+          -0.19327186595912504,
+          -0.29558693614045295,
+          -0.0955898069863229,
+          32
+        ]
+      }
+    }
+  }
+}
