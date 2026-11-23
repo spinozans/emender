@@ -35,6 +35,8 @@ if __name__ == '__main__':
     if opts[:1]==['relation']:
         module='k15_relation_training'; opts=opts[1:]
         if opts and not (len(opts)==3 and opts[0]=='restart'): raise ValueError('invalid relation restart')
+    elif opts==["counterfactual"]:
+        module="k15_counterfactual"; seconds="900"
     elif opts==['diagnostic']:
         module='k15_coupled_diagnostic'; seconds='600'
     elif opts and not (len(opts)==3 and opts[0]=='restart'): raise ValueError('expected [diagnostic | restart PREVIOUS_DIR CHECKPOINT_SHA]')
