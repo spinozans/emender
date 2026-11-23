@@ -1,0 +1,21 @@
+/home/erikg/emender/.venv/lib/python3.12/site-packages/fla/utils.py:432: UserWarning: Triton is not supported on current platform, roll back to CPU.
+  warnings.warn(('Triton is not supported on current platform, roll back to CPU.'), stacklevel=1)
+/home/erikg/emender/.venv/lib/python3.12/site-packages/fla/utils.py:432: UserWarning: Triton is not supported on current platform, roll back to CPU.
+  warnings.warn(('Triton is not supported on current platform, roll back to CPU.'), stacklevel=1)
+/home/erikg/emender/.venv/lib/python3.12/site-packages/fla/utils.py:432: UserWarning: Triton is not supported on current platform, roll back to CPU.
+  warnings.warn(('Triton is not supported on current platform, roll back to CPU.'), stacklevel=1)
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/erikg/emender/experiments/expressivity_tasks/x45_matrix_emender/k15_prefix_audit.py", line 87, in <module>
+    parser=argparse.ArgumentParser(); parser.add_argument('stage',choices=['history','gpu']); (history if parser.parse_args().stage=='history' else gpu)()
+                                                                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/experiments/expressivity_tasks/x45_matrix_emender/k15_prefix_audit.py", line 29, in history
+    net.port=j.InterventionPort(width,dim); net.load_state_dict(st.get('model',st),strict=True)
+                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 2629, in load_state_dict
+    raise RuntimeError(
+RuntimeError: Error(s) in loading state_dict for BookmarkK15:
+	Unexpected key(s) in state_dict: "port.query.weight", "port.query.bias", "port.key.weight", "port.key.bias", "port.payload.weight", "port.payload.bias", "port.inject.weight". 
+	size mismatch for port.action.weight: copying a param with shape torch.Size([4, 608]) from checkpoint, the shape in current model is torch.Size([4, 704]).
+	size mismatch for port.byte.weight: copying a param with shape torch.Size([256, 32]) from checkpoint, the shape in current model is torch.Size([256, 576]).
