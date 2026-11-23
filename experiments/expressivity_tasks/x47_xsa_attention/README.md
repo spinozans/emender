@@ -11,3 +11,5 @@ See [system decision](../../../docs/XSA_MEMORY_SYSTEM.md). This milestone is the
 B1: [registered mounted-read protocol](B1_PROTOCOL.md) and [result, capability matrix and lease ledger](RESULT_B1_MOUNTED_READ.md).
 
 W1: [rebuilt-workbench protocol](W1_PROTOCOL.md) and [runnable Transformer trace, CPU/GPU parity and paired decode clocks](RESULT_W1_WORKBENCH.md).
+
+W2: [current-byte join protocol](W2_PROTOCOL.md) and [delayed cue, concurrent branch reads, matched ablations and fixed join cost](RESULT_W2_CURRENT_JOIN.md).
