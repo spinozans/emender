@@ -24,6 +24,12 @@ def emit(**data):
     print(json.dumps(data),flush=True)
 
 
+def sdpa_fp32(q,k,v,page,b):
+    rows=page.ids.clamp_min(0).long()
+    scores=b.masked_fill(page.ids < 0,-torch.inf)[:,None,None,:]
+    return F.scaled_dot_product_attention(q[:,None,None,:].float(),k[rows][:,None].float(),v[rows][:,None].float(),attn_mask=scores,dropout_p=0.)[:,0,0]
+
+
 def timing(fn,iters):
     torch.cuda.synchronize(); t = time.perf_counter(); fn(); torch.cuda.synchronize()
     first_wall_ms = (time.perf_counter()-t)*1e3
@@ -57,7 +63,10 @@ def main():
             bias=torch.randn(r,f,device='cuda',requires_grad=True); up=torch.randn(r,d,device='cuda')
             args=(q,k,v,page,bias)
             with torch.no_grad(): gold=reference_read(*args)
-            for name,op in [('triton',triton_read),('eager',reference_read),('gather_sdpa',sdpa)]:
+            comparators=[('triton',triton_read),('eager',reference_read),('gather_sdpa_fp32',sdpa_fp32)]
+            if dtype==torch.bfloat16:
+                comparators.append(('gather_sdpa_native',lambda q,k,v,p,b: sdpa(q,k,v,p,b.to(q.dtype))))
+            for name,op in comparators:
                 torch.cuda.synchronize(); started=time.perf_counter()
                 with torch.no_grad(): actual=op(*args)
                 torch.cuda.synchronize(); first_ms=(time.perf_counter()-started)*1e3
