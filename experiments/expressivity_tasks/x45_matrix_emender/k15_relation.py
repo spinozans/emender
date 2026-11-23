@@ -1,4 +1,7 @@
 """Frozen K15 with an occurrence-set handle and a distilled middle-mixer decoder."""
+if not __debug__:
+    raise RuntimeError("K15 I/J requires Python assertions; unset PYTHONOPTIMIZE and omit -O")
+
 import torch
 from torch import nn
 
@@ -6,7 +9,8 @@ from torch import nn
 def reads(raw, session, mode='full', audit=False):
     sites=[]; stats=dict(locate=0,tail_starts=0,sealed_rows=0,alternative=0,hits=0)
     for s in range(32,len(raw)+1,32):
-        assert session.rpc('append '+raw[s-32:s].hex())['visible']==s
+        if session.rpc('append '+raw[s-32:s].hex())['visible'] != s:
+            raise RuntimeError('native append did not expose the expected prefix')
         if s==1024: break
         for depth in (8,4,2):
             pat=raw[s-depth:s]; ans=session.rpc(f'locate {pat.hex()} 0 {s-1} {s}')

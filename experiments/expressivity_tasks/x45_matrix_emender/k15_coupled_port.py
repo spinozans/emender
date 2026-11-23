@@ -1,4 +1,7 @@
 """Bounded historical suffix matches; offsets are local to the current document window."""
+if not __debug__:
+    raise RuntimeError("K15 I/J requires Python assertions; unset PYTHONOPTIMIZE and omit -O")
+
 import torch
 from torch import nn
 import torch.nn.functional as F
@@ -45,7 +48,8 @@ class CoupledPort(nn.Module):
         out = hidden.new_zeros(n, mixer.value_dim).float(); events=[]; gates=[]
         key = value = handle = None
         for stop in range(64,n+1,64):
-            assert session.rpc('append '+raw[stop-64:stop].hex())['visible'] == stop
+            if session.rpc('append '+raw[stop-64:stop].hex())['visible'] != stop:
+                raise RuntimeError('native append did not expose the expected prefix')
             if stop==512: break
             h=hidden[0,stop-1]; cs=candidates(raw[:stop],session,audit)
             event=dict(stop=stop,candidates=cs); events.append(event)

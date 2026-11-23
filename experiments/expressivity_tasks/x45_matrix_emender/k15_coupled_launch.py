@@ -29,6 +29,8 @@ def stage_restart(out, previous, expected):
 
 
 if __name__ == '__main__':
+    if not __debug__:
+        raise RuntimeError("K15 I/J requires Python assertions; unset PYTHONOPTIMIZE and omit -O")
     module='k15_coupled_training'; seconds='1200'; opts=sys.argv[2:]; out=Path(sys.argv[1]).resolve()
     if opts[:1]==['relation']:
         module='k15_relation_training'; opts=opts[1:]
