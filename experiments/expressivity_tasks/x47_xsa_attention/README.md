@@ -15,3 +15,5 @@ W1: [rebuilt-workbench protocol](W1_PROTOCOL.md) and [runnable Transformer trace
 W2: [current-byte join protocol](W2_PROTOCOL.md) and [delayed cue, concurrent branch reads, matched ablations and fixed join cost](RESULT_W2_CURRENT_JOIN.md).
 
 W3: [natural all-byte protocol](W3_PROTOCOL.md) and [4.19M-target Pile training, P100 branch pages and the development veto](RESULT_W3_NATURAL.md).
+
+**Generic platform, separate from W3:** [instruction/operand policy, memory runtime and qualification](../../../docs/LEARNED_MEMORY_PROGRAMS.md). The [C14/P100 wiring check](memory_program_check.py) uses no W3 join features and no held-out bytes.
