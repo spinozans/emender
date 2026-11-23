@@ -12,7 +12,7 @@ import pytest
 def test_optimized_entry_points_fail_closed(module, tmp_path):
     out = tmp_path / 'must-not-exist'
     env = dict(os.environ, CUDA_VISIBLE_DEVICES='', OMP_NUM_THREADS='4', PYTHONOPTIMIZE='1')
-    proc = subprocess.run([sys.executable, '-m', f'{__package__}.{module}', str(out)],
+    proc = subprocess.run([sys.executable, '-m', f'experiments.expressivity_tasks.x45_matrix_emender.{module}', str(out)],
                           cwd=Path(__file__).resolve().parents[3], env=env,
                           capture_output=True, text=True, timeout=60)
     assert proc.returncode != 0 and 'K15 I/J requires Python assertions' in proc.stderr
