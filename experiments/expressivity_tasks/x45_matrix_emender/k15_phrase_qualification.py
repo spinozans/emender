@@ -1,5 +1,5 @@
 """Pre-update CPU qualification; no fit or quality scoring."""
-import json, os, time, resource
+import copy, json, os, time, resource
 import torch
 from .k15_phrase_recurrent import PhraseK15, RecurrentReplay
 from .k15_bookmarks import BookmarkSession
@@ -56,13 +56,21 @@ def main():
         p = replay.predict(); assert abs(float(p.sum().detach())-1)<1e-5 and p.min()>0
         # K15 receives gradients through feedback; frozen base is never updated.
         first = replay.pending[0]; replay.observe(65)
-        q = replay.predict(); loss = -q[66].log()
-        grads = torch.autograd.grad(loss, (first[0].weight, first[-1].payload, base.blocks[0].norm1.weight), allow_unused=False)
-        note(delayed_gradients=[float(g.norm()) for g in grads]); assert all(g.isfinite().all() and g.norm()>0 for g in grads)
-        # Disable gradients after the isolated delayed-only check.
-        with torch.no_grad():
-            replay.observe(66); r = replay.predict(); replay.observe(65)
-            note(paths=len(replay.paths), forwards=replay.calls)
+        q = replay.predict(); assert abs(float(q.sum().detach())-1)<1e-5
+        # Groups are the first COPY vs LITERAL histories consistent with A.
+        by_origin = {}
+        for st, mass in replay.paths:
+            single = copy.copy(replay)
+            single.paths = [(st, torch.ones_like(mass))]; single.pending = None; single.reads = []
+            with torch.no_grad(): by_origin[st.distance] = float(single.predict()[66])
+        note(second_byte_given_first_history=by_origin)
+        assert abs(by_origin[2]-by_origin[0])>1e-5
+        replay.observe(66); live = len(replay.paths); r = replay.predict()
+        later = -r[65].log()
+        grads = torch.autograd.grad(later,(first[0].weight, first[-1].payload, base.blocks[0].norm1.weight))
+        note(delayed_gradients=[float(g.norm()) for g in grads], paths_before_third=live, forwards=replay.calls)
+        assert all(g.isfinite().all() and g.norm()>0 for g in grads)
+        replay.observe(65); note(paths=len(replay.paths), forwards=replay.calls)
     finally:
         note(seconds=time.monotonic()-tic, rss_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
         session.close()
