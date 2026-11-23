@@ -54,3 +54,29 @@ def test_delayed_keep_first_update():
     start = torch.tensor(0.,requires_grad=True)
     miss = conditional_loss(start,torch.zeros(1),keep,targets([b'a'],b'z'))
     assert torch.autograd.grad(miss,start)[0]>0
+
+
+def test_exhaustive_analytical_control_gradient():
+    """Tiny independent probability-space reference; not a K15 surrogate run."""
+    sources = (b'\x00\x01\x01', b'\x00\x01\x00', b'\x00\x01\x00')
+    for n in range(4):
+        for bits in product(range(2),repeat=n):
+            future = bytes(bits)
+            x = torch.linspace(-.2,.4,6,dtype=torch.double,requires_grad=True)
+            loss = conditional_loss(x[0],x[1:4],x[4:],targets(sources,future))
+            p = x[0].sigmoid(); weights=x[1:4].softmax(0); keep=x[4:].sigmoid()
+            ref=x.sum()*0
+            if bits:
+                good=list(range(3)); decisions=[]
+                for t,y in enumerate(bits):
+                    surviving=[i for i in good if sources[i][t]==y]
+                    if t:
+                        decisions += [keep[t-1] if i in surviving else 1-keep[t-1] for i in good]
+                    if not surviving:
+                        if not t: good=[]
+                        break
+                    good=surviving
+                ref=ref-(p*weights[good].sum() if good else 1-p).log()
+                if decisions: ref=ref-torch.stack(decisions).log().mean()
+            assert torch.allclose(loss,ref)
+            assert torch.allclose(torch.autograd.grad(loss,x)[0],torch.autograd.grad(ref,x)[0],atol=1e-12)
