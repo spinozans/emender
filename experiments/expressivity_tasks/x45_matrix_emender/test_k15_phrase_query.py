@@ -1,4 +1,5 @@
 from collections import Counter
+import pytest
 import torch
 from .k15_phrase_query_run import fixture, opened, scan_sources, second_law
 
@@ -47,6 +48,17 @@ def test_cursor_credit_at_offset_one():
             assert g<0 if supports_x else g>0
 
 
+def assert_paired_trace_order(traces):
+    assert [row['arm'] for row in traces] == [[250, False], [251, False], [250, True], [251, True]]
+
+
+@pytest.mark.parametrize('order', [(), (0, 1, 2), (1, 0, 2, 3)], ids=['empty', 'missing-last', 'reordered'])
+def test_archived_paired_address_fit_rejects_bad_trace_order(order):
+    traces = [{'arm': [cue, rebound]} for rebound in (False, True) for cue in (250, 251)]
+    with pytest.raises(AssertionError):
+        assert_paired_trace_order([traces[i] for i in order])
+
+
 def test_archived_paired_address_fit():
     import json
     from pathlib import Path
@@ -55,6 +67,7 @@ def test_archived_paired_address_fit():
     receipt=json.loads((root/'witness1.json').read_text())
     state=torch.load(root/'controller.pt',map_location='cpu',weights_only=True)
     head=PhraseQuery(len(state['center'])); head.load_state_dict(state,strict=True)
+    assert_paired_trace_order(receipt['traces'])
     for case,trace in enumerate(receipt['traces']):
         a={r['arm']:r for r in receipt['after'] if r['case']==case}; fit=a['fitted']
         assert fit['margin']>0 and fit['top']==fit['good'] and a['wrong_query']['margin']<0
