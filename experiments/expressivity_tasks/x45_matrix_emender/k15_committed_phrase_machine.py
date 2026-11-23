@@ -38,6 +38,9 @@ class Machine:
         self.calls += 1
         lit = lit*(1-1e-6)+1e-6/256
         start, keep = self.m.phase(h).unbind()
+        # Keep raw logits for supervision; FP32 mixture complements must stay nonzero.
+        start_prob = start.float().clamp(-12,12).sigmoid()
+        keep_prob = keep.float().clamp(-12,12).sigmoid()
         depth, ids = self.index.sources()
         source = torch.stack([self.m.operand(torch.stack((h.new_tensor(float(depth)),
                     h.new_tensor((f.rows[i].start-len(f.raw))/len(f.raw)), self.values[i].mean()))).squeeze(0) for i in ids]) if ids else h[:0]
@@ -55,9 +58,9 @@ class Machine:
             if cursor is not None:
                 i,k = cursor
                 if k < f.rows[i].end-f.rows[i].start:
-                    copy(2,i,k,p*keep.sigmoid()); idle = idle+p*(1-keep.sigmoid()); continue
+                    copy(2,i,k,p*keep_prob); idle = idle+p*(1-keep_prob); continue
             idle = idle+p
-        a = start.sigmoid() if ids else start*0
+        a = start_prob if ids else start*0
         for i,w in zip(ids,weights):
             copy(1,i,0,idle*a*w)
         literal_mass = idle*(1-a)

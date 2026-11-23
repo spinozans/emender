@@ -76,6 +76,8 @@ class Index:
         return rows
 
     def observe(self, y):
+        if self.parse.ended:
+            raise ValueError("confirmed end")
         self.raw.rpc(f'append {y:02x}')
         rows = self._publish(self.parse.observe(y))
         if len(self.parse.raw) == 128:

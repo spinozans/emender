@@ -91,3 +91,46 @@ def test_end_publishes_open_prefill_row():
         m.end()
         assert len(m.values)==len(ix.parse.rows)==before+1 and ix.parse.start==128
         with pytest.raises(AssertionError): m.predict()
+
+
+@pytest.mark.parametrize('continuing', [False, True], ids=['start','keep-and-start'])
+def test_saturated_phase_preserves_literal_escape(continuing):
+    from types import SimpleNamespace
+    from .k15_committed_phrase_machine import Machine
+    # Exercise the production transitions, not a K15 backbone measurement.
+    model = SimpleNamespace(write=torch.nn.Linear(4,4), transition=torch.nn.Embedding(3,4),
+                            operand=torch.nn.Linear(3,1), phase=lambda h: h.new_full((2,),20.),
+                            neural=lambda raw,feedback: (feedback, feedback.new_full((256,),1/256)))
+    with opened(Counter()) as ix:
+        machine = Machine(model,ix,b'ABCD'*32)
+        _, ids = ix.sources()
+        assert ids
+        if continuing:
+            i = ids[0]; assert ix.parse.rows[i].end - ix.parse.rows[i].start == 4
+            machine.post = {(i,1):torch.ones(())}
+        p = machine.predict()
+        assert p.dtype == torch.float32 and torch.all(p>0) and torch.isclose(p.sum(),torch.tensor(1.))
+        machine.observe(255)  # absent from every copy edge
+        assert machine.post.keys()=={None} and torch.isclose(machine.post[None],torch.tensor(1.))
+        assert torch.isfinite(machine.feedback).all()
+
+
+def test_index_rejects_after_end_before_rpc():
+    stats = Counter()
+    with opened(stats) as ix:
+        ix.observe(65); ix.end(); before=stats.copy()
+        with pytest.raises(ValueError,match='confirmed end'): ix.observe(66)
+        assert stats==before and ix.parse.raw==b'A' and ix.sources()==(0,[])
+
+
+def test_witness_observation_and_gradient_controls():
+    import json
+    from pathlib import Path
+    from .k15_committed_phrase_run import shared_witness_byte, check_witness_gradients
+    receipt = Path(__file__).parent/'receipts/k15_committed_phrase/witness2.json'
+    older, alternative, cleared = json.loads(receipt.read_text())['result']['results']
+    a,b = (bytes.fromhex(r['type_hex']) for r in (older,alternative))
+    assert shared_witness_byte(a,b)==ord('A')
+    check_witness_gradients(older['gradient_norm'],cleared['gradient_norm'])
+    with pytest.raises(AssertionError): shared_witness_byte(a,b'XBCD')
+    with pytest.raises(AssertionError): check_witness_gradients(older['gradient_norm'],1e-12)

@@ -77,6 +77,15 @@ def census(stats):
     return dict(counts=counts,lengths=lengths,documents=documents,trace=trace)
 
 
+def shared_witness_byte(first, second):
+    assert first[0] == second[0], "forced sources disagree on observation"
+    return first[0]
+
+
+def check_witness_gradients(intact, cleared):
+    assert intact > 0 and cleared == 0, "expected only intact read to carry gradient"
+
+
 def witness(stats):
     import torch
     from .k15_prefix_machine import PrefixK15
@@ -93,6 +102,7 @@ def witness(stats):
             m.observe(y)
         else: raise RuntimeError('no ambiguous newborn')
         shared=m
+        observed=shared_witness_byte(*(f.raw[f.rows[k].start:f.rows[k].end] for k in ids[:2]))
     for variant in ('older','alternative','clear'):
         with opened(stats) as index:
             for y in shared.index.parse.raw: index.observe(y)
@@ -101,13 +111,14 @@ def witness(stats):
             i=ids[0 if variant=='alternative' else 1]; value=m.values[i]
             law=m.predict(force=i,clear=variant=='clear'); h,lit,edges,_=m.pending
             literals.append(lit.detach()); start=sum(e[3] for e in edges if e[0]==1)
-            n=len(f.raw); rows=[vars(f.rows[k]) for k in ids]; y=f.raw[f.rows[i].start]; m.observe(y)
+            n=len(f.raw); rows=[vars(f.rows[k]) for k in ids]; m.observe(observed)
             m.predict(); later=m.pending[1]; laws.append(later.detach())
-            grad=torch.autograd.grad(later[y].log(),value,allow_unused=True,retain_graph=True)[0]
-            results.append(dict(variant=variant,position=n,ids=ids,source=i,rows=rows,type_hex=bytes(f.raw[f.rows[i].start:f.rows[i].end]).hex(),activation_after=f.rows[i].end,passes=m.calls,start_mass=float(start.detach()),gradient_norm=float(grad.norm()) if grad is not None else 0))
+            grad=torch.autograd.grad(later[observed].log(),value,allow_unused=True,retain_graph=True)[0]
+            results.append(dict(variant=variant,observed=observed,position=n,ids=ids,source=i,rows=rows,type_hex=bytes(f.raw[f.rows[i].start:f.rows[i].end]).hex(),activation_after=f.rows[i].end,passes=m.calls,start_mass=float(start.detach()),gradient_norm=float(grad.norm()) if grad is not None else 0))
     assert all(torch.equal(literals[0],p) for p in literals) and len(set(r['start_mass'] for r in results))==1
     delta=[float((p-laws[0]).abs().max()) for p in laws[1:]]
-    assert min(delta)>0 and results[0]['gradient_norm']>0
+    assert min(delta)>0
+    check_witness_gradients(results[0]["gradient_norm"],results[2]["gradient_norm"])
     return dict(results=results,next_literal_linf=delta,current_literals_identical=True)
 
 
