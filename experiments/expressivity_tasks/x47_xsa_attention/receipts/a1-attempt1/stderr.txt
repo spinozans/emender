@@ -1,0 +1,14 @@
+gpu_lease: granted GPUs: 0 (pid 4172198)
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/erikg/emender/experiments/expressivity_tasks/x47_xsa_attention/bench_read.py", line 75, in <module>
+    if __name__=='__main__': main()
+                             ^^^^^^
+  File "/home/erikg/emender/experiments/expressivity_tasks/x47_xsa_attention/bench_read.py", line 62, in main
+    with torch.no_grad(): actual=op(*args)
+                                 ^^^^^^^^^
+  File "/home/erikg/emender/experiments/expressivity_tasks/x47_xsa_attention/bench_read.py", line 19, in sdpa
+    return F.scaled_dot_product_attention(q[:,None,None,:],k[rows][:,None],v[rows][:,None],
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: invalid dtype for bias - should match query's dtype
