@@ -19,17 +19,28 @@ def conditional_loss(start, source, keep, labels):
 
 
 class Machine:
-    def __init__(self, model, index, prefix):
+    def __init__(self, model, index, prefix, controller=None):
         assert len(prefix)==128
         self.m, self.index = model,index
         self.feedback = model.write.bias.new_zeros(model.write.out_features)
         self.values = []
+        self.controller = controller
+        self.row_memory = []
         for y in prefix:
-            self.values.extend(self.feedback for _ in index.observe(y))
+            for row in index.observe(y):
+                self._write(row, None)
         self.last_hidden = None
         self.post = {None:self.feedback.new_ones(())}
         self.pending = None
         self.calls = 0
+
+    def _write(self, row, hidden):
+        v = self.m.write(hidden).tanh() if hidden is not None else torch.zeros_like(self.feedback)
+        if self.controller is not None:
+            state = self.controller.encode(self.index.parse.raw[row.start:row.end])
+            self.row_memory.append(state)
+            v = v + self.controller.value(state).tanh()
+        self.values.append(v)
 
     def predict(self, force=None, clear=False):
         assert self.pending is None and not self.index.parse.ended
@@ -44,6 +55,9 @@ class Machine:
         depth, ids = self.index.sources()
         source = torch.stack([self.m.operand(torch.stack((h.new_tensor(float(depth)),
                     h.new_tensor((f.rows[i].start-len(f.raw))/len(f.raw)), self.values[i].mean()))).squeeze(0) for i in ids]) if ids else h[:0]
+        if self.controller is not None and ids:
+            source = source + self.controller.relative(h, torch.stack([self.row_memory[i] for i in ids]))
+        self.cursor_logits = {}
         weights = source.softmax(0)
         if force is not None:
             weights = F.one_hot(torch.tensor(ids.index(force)),len(ids)).to(h)
@@ -58,7 +72,10 @@ class Machine:
             if cursor is not None:
                 i,k = cursor
                 if k < f.rows[i].end-f.rows[i].start:
-                    copy(2,i,k,p*keep_prob); idle = idle+p*(1-keep_prob); continue
+                    logit = keep if self.controller is None else self.controller.continue_logit(keep,self.row_memory[i],k)
+                    self.cursor_logits[cursor] = logit
+                    prob = keep_prob if self.controller is None else logit.float().clamp(-12,12).sigmoid()
+                    copy(2,i,k,p*prob); idle = idle+p*(1-prob); continue
             idle = idle+p
         a = start_prob if ids else start*0
         for i,w in zip(ids,weights):
@@ -85,7 +102,7 @@ class Machine:
         for row in self.index.observe(y):
             # On mismatch the copy ended at the preceding observation.
             last = h if row.end == len(self.index.parse.raw) else self.last_hidden
-            self.values.append(self.m.write(last).tanh() if last is not None else torch.zeros_like(h))
+            self._write(row,last)
         self.last_hidden = h
         self.pending = None
 
@@ -93,6 +110,6 @@ class Machine:
         """External document-end event, never implicit at a scoring seam."""
         if self.pending is not None:
             raise RuntimeError('observation pending')
-        for _ in self.index.end():
+        for row in self.index.end():
             h = self.last_hidden
-            self.values.append(self.m.write(h).tanh() if h is not None else torch.zeros_like(self.feedback))
+            self._write(row,h)
