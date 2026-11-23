@@ -1,6 +1,6 @@
 import torch
 from torch import nn
-from .k15_phrase_qualification import PREFIX, j
+from experiments.expressivity_tasks.x45_matrix_emender.k15_phrase_qualification import PREFIX, j
 from .k15_bookmarks import BookmarkSession
 from .k15_phrase_recurrent import RecurrentReplay, PhraseK15
 
