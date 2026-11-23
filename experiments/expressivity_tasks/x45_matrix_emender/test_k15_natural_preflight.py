@@ -48,3 +48,41 @@ def test_training_objective_scores_all_eight_then_requires_reset():
             law=state.predict()
             total-=law[y].log().item(); state.observe(y)
     assert abs(actual.item()-total/8)<1e-6
+
+
+def test_each_original_cursor_through_adjudication():
+    import pytest
+    from .k15_natural_preflight import joint_credit_passed, reached_keep_logits
+
+    for shared in (b'ab', b'abc'):
+        contents = {4:shared+b'x', 5:shared+b'y', 6:b'az', 7:b'a'}
+        norms = {'value:4':1.}
+        for offset in range(1,len(shared)+1):
+            expected = [4,5,6] if offset==1 else [4,5]
+            logits = {(row,offset): torch.tensor(.2,requires_grad=True) for row in expected}
+            reached = reached_keep_logits(contents, shared[:offset], logits)
+            assert list(reached)==[f'keep:{row}:{offset}' for row in expected]
+            assert all(reached[f'keep:{row}:{offset}'] is logits[row,offset] for row in expected)
+            norms.update({name:1. for name in reached})
+            del logits[4,offset]
+            with pytest.raises(KeyError): reached_keep_logits(contents,shared[:offset],logits)
+        competition = ([4,5,6,7],[-.3,.2,.1,0.],{4:True,5:False})
+        assert joint_credit_passed(norms,*competition)
+        for bad in (0.,None):
+            assert not joint_credit_passed(dict(norms,**{'keep:4:1':bad}),*competition)
+
+
+def test_post_backward_rss_stops_both_slice_types(monkeypatch):
+    from . import k15_natural_preflight as prep
+    from .k15_phrase_query_run import fixture
+    raw = fixture(250,False)+b'Ux'; params=(Small(),PhraseQuery(8),[0.]*7)
+    for control in (True,False):
+        for excess in (0,1):
+            peak = prep.RSS_CAP_KIB+excess
+            readings = iter([1,1,peak]); monkeypatch.setattr(prep,'rss',lambda: next(readings))
+            result = prep.run_slice(Counter(),params,raw,128,1,control)
+            assert result['rss_kib']==peak and result['backward']==1
+            if excess:
+                assert result['stop']=='post-backward RSS cap' and result['passed'] is False
+            else:
+                assert 'stop' not in result

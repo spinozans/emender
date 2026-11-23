@@ -147,6 +147,24 @@ def birth():
 def rss(): return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
 
 
+RSS_CAP_KIB = 10 * 1024**2
+
+
+def reached_keep_logits(contents, shared, cursor_logits):
+    offset = len(shared)
+    return {f'keep:{i}:{offset}': cursor_logits[i,offset]
+            for i,content in contents.items()
+            if len(content)>offset and content.startswith(shared)}
+
+
+def joint_credit_passed(norms, ids, source, signs):
+    return (set(signs.values()) == {False,True}
+            and any(f'value:{i}' in norms for i in signs)
+            and all(v is not None and math.isfinite(v) and v>0 for v in norms.values())
+            and all((source[ids.index(i)]<0 if won else source[ids.index(i)]>0)
+                    for i,won in signs.items()))
+
+
 def run_slice(stats,params,raw,t,k,control):
     tic = time.monotonic(); model,head,w = params
     with opened(stats,10000) as ix:
@@ -156,22 +174,27 @@ def run_slice(stats,params,raw,t,k,control):
             laws.append(law); y = raw[pos]
             if pos==t and not control:
                 _,ids = ix.sources(); inputs.update(start=m.scores[0], source=m.scores[1], query=head.query.weight, write=model.write.weight)
+                contents = {}
                 for i in ids:
-                    r=ix.parse.rows[i]; content=raw[r.start:r.end]
+                    r=ix.parse.rows[i]; content=raw[r.start:r.end]; contents[i]=content
                     if content[:k]==raw[t:t+k] and len(content)>k:
                         signs[i]=content[k]==raw[t+k]
                         if m.values[i].requires_grad: inputs[f'value:{i}']=m.values[i]
-            if pos==t+k and not control:
-                inputs.update({f'keep:{i}':m.cursor_logits[i,k] for i in signs})
+            if pos>t and not control:
+                inputs.update(reached_keep_logits(contents,raw[t:pos],m.cursor_logits))
             m.observe(y); assert abs(sum(m.post.values()).item()-1)<1e-5
-            if rss()>10*1024**2: raise RuntimeError('RSS cap')
+            peak = rss()
+            if peak>RSS_CAP_KIB:
+                return dict(stop='forward RSS cap',passed=False,rss_kib=peak,seconds=time.monotonic()-tic,forwards=m.calls+m.floor_calls,backward=0)
         loss=-laws[-1][raw[t+k]].log(); inputs=inputs or {'phase':model.phase.weight}
         gs=torch.autograd.grad(loss,list(inputs.values()),allow_unused=True)
         norms={n:None if g is None else g.norm().item() for n,g in zip(inputs,gs)}
         result=dict(forwards=m.calls+m.floor_calls,backward=1,rss_kib=rss(),seconds=time.monotonic()-tic,norms=norms)
+        if result['rss_kib']>RSS_CAP_KIB:
+            return dict(result,stop='post-backward RSS cap',passed=False)
         if not control:
             src=gs[1].tolist(); result.update(source=src,contest=signs,ids=ids)
-            result['passed']=bool(any(n.startswith('value:') for n in norms) and all(v is not None and math.isfinite(v) and v>0 for v in norms.values()) and all((src[ids.index(i)]<0 if won else src[ids.index(i)]>0) for i,won in signs.items()))
+            result['passed']=joint_credit_passed(norms,ids,src,signs)
         return result
 
 
@@ -179,9 +202,11 @@ def credit(stats):
     prep=json.loads((ROOT/'prep.json').read_text())['result']; assert digest(ROOT/'sites.jsonl.gz')==prep['sites_sha']
     payload={d['doc']:r for d,r in documents()}; params=birth(); d,s=prep['control']; pilot=run_slice(stats,params,payload[d][s:s+136],128,1,True)
     print(json.dumps({'pilot':pilot}),flush=True)
-    if pilot['seconds']>90 or pilot['rss_kib']>10*1024**2: return dict(pilot=pilot,stop='pilot price')
+    if 'stop' in pilot: return dict(pilot=pilot,stop=pilot['stop'])
+    if pilot['seconds']>90: return dict(pilot=pilot,stop='pilot price')
     if prep['selected'] is None: return dict(pilot=pilot,stop='no delayed site')
     d,s,t,k=prep['selected']; target=run_slice(stats,params,payload[d][s:s+136],t,k,False)
+    if 'stop' in target: return dict(pilot=pilot,target=target,stop=target['stop'])
     return dict(pilot=pilot,target=target)
 
 
