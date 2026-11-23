@@ -6,6 +6,7 @@ import torch
 from .k15_bank_pilot import setup
 from .k15_historical_training import load_net,j,REACH
 from .k15_horizon import serve,POLICIES
+from .k15_horizon_decode import transactions
 from .k15_coupled_summary import interval
 
 OUT=Path('output/k15M'); H=(1024,4096); GRID=(0,.05,.2,.5,'count'); MODES=('base',)+POLICIES
@@ -76,6 +77,12 @@ def main(stage):
         for i,d in enumerate(panels_read[stage]):
             source.seek(d['offset']); raw=source.read(d['length']); assert hashlib.sha256(raw).hexdigest()==d['sha256']; row=dict(d)
             for h in H: row[str(h)]=measure(net,raw,h,stage=='pilot' and i==0)
+            if stage=="dev" and i<2:
+                row["transactions"]={}
+                for h in H:
+                    cfg=config[str(h)]
+                    for mode in cfg["pair"]:
+                        w=cfg["weights"][mode]; dist,st=transactions(net,j.EXE,mode,GRID[w],raw[4096-h:4159],h); loss=-np.log(dist[np.arange(64),list(raw[4096:4160])]); assert np.max(np.abs(loss-row[str(h)]["scores"][mode][w]))<2e-6 and np.max(np.abs(dist.sum(1)-1))<1e-5; row["transactions"][f"{h}:{mode}"]=st
             assert row['1024']['scores']['base']==row['4096']['scores']['base']; print(json.dumps(row),file=f,flush=True); rows.append(row); j.emit(step=i+1)
     if stage=='pilot':
         for h in map(str,H):
