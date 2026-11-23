@@ -27,3 +27,10 @@ def test_label_free_decode_and_delayed_gradient():
     model=Recall(6); h=torch.randn(3,6); m=torch.rand(3,5,4); m[:,0]=0; m[:,1:,3]=1; g=torch.randn(3,5); item=(h,m,g,0,0,g,0)
     loss=(model(h,m).softmax(1)*g).sum(); loss.backward(); assert model.score[0].weight.grad.norm()>0
     assert set(gains(item,model,4))=={'current','adaptive','fifo','fixed','reassign'}
+
+def test_handle_reassignment_wraps_valid_ranks_only():
+    import torch
+    from experiments.expressivity_tasks.x45_matrix_emender.k15_bank_decode import RankControl
+    class Scores(torch.nn.Module):
+        def forward(self,h,m): return h
+    scores=torch.eye(5)[[0,1,2,1]]; m=torch.zeros(4,5,4); m[:3,1:3,3]=1.; m[3,1,3]=1.; assert RankControl(Scores(),'reassign')(scores,m).argmax(1).tolist()==[0,2,1,1]

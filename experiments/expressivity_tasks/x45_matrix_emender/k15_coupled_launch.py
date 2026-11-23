@@ -35,6 +35,8 @@ if __name__ == '__main__':
     if opts[:1]==['relation']:
         module='k15_relation_training'; opts=opts[1:]
         if opts and not (len(opts)==3 and opts[0]=='restart'): raise ValueError('invalid relation restart')
+    elif opts==["bank-decode"]:
+        module="k15_bank_decode"; seconds="180"
     elif opts==["bank-train"]:
         module="k15_bank_training"; seconds="1100"
     elif opts==["bank-pilot"]:
