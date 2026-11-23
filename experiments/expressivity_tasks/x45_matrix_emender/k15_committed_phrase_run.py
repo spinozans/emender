@@ -57,19 +57,23 @@ def census(stats):
             with opened(stats) as index:
                 f=index.parse
                 for t,y in enumerate(raw):
-                    depth, ids=index.sources(); tic=time.perf_counter(); ref=scan_sources(f)
+                    before=time.perf_counter(); depth, ids=index.sources()
+                    stats['native_sources_seconds']+=time.perf_counter()-before
+                    tic=time.perf_counter(); ref=scan_sources(f)
                     stats['reference_seconds']+=time.perf_counter()-tic
                     assert ref==(depth,ids)
                     contents=[bytes(f.raw[f.rows[i].start:f.rows[i].end]) for i in ids]
                     labels=targets(contents,raw[t:t+4]); lens=labels['lengths']
                     delayed=any(a and b and a!=b for a in lens for b in lens)
-                    counts.update(dict(bytes=1,closed=int(f.start==t),legal=int(bool(ids)),ambiguous=int(len(ids)>1),multi=int(depth==2),delayed=int(delayed)))
+                    byte_fork=any(0 < a < b and a < len(content) for content,a in zip(contents,lens) for b in lens)
+                    counts.update(dict(byte_fork=int(byte_fork),bytes=1,closed=int(f.start==t),legal=int(bool(ids)),ambiguous=int(len(ids)>1),multi=int(depth==2),delayed=int(delayed)))
                     rows=index.observe(y)
                     if trace is None and delayed:
                         trace=dict(doc=d['doc'],offset=t,suffix_depth=depth,source_rows=ids,spans=[vars(f.rows[i]) for i in ids],contents=[b.hex() for b in contents],observed=y,offline_labels=labels,after=dict(commits=[vars(r) for r in rows],open_start=f.start,next_sources=index.sources()))
                 if len(raw)==d['length']: index.end()
                 lengths.update(r.end-r.start for r in f.rows)
-                counts.update(dict(commits=len(f.rows),distinct_types=len(f.types),repeat_occurrences=len(f.rows)-len(f.types)))
+                repeated=sum(n>1 for n in Counter(r.kind for r in f.rows).values())
+                counts.update(dict(repeated_types=repeated,commits=len(f.rows),distinct_types=len(f.types),repeat_occurrences=len(f.rows)-len(f.types)))
     return dict(counts=counts,lengths=lengths,documents=documents,trace=trace)
 
 
@@ -80,16 +84,15 @@ def witness(stats):
     from .k15_committed_phrase_machine import Machine
     assert torch.get_num_threads()==4
     torch.manual_seed(3411); model=PrefixK15(backbone()); results=[]; laws=[]; literals=[]
-    with opened(stats) as trunk:
-            index=trunk
-            m=Machine(model,index,b'z'*128)
-            for y in b'#ABCD'+b'ABCD'*8:
-                _,ids=index.sources(); f=index.parse
-                if len(ids)>=2 and all(f.rows[i].end-f.rows[i].start==4 for i in ids[:2]): break
-                with torch.no_grad(): m.predict()
-                m.observe(y)
-            else: raise RuntimeError('no ambiguous newborn')
-            shared=m
+    with opened(stats) as index:
+        m=Machine(model,index,b'z'*128)
+        for y in b'#ABCD'+b'ABCD'*8:
+            _,ids=index.sources(); f=index.parse
+            if len(ids)>=2 and all(f.rows[i].end-f.rows[i].start==4 for i in ids[:2]): break
+            with torch.no_grad(): m.predict()
+            m.observe(y)
+        else: raise RuntimeError('no ambiguous newborn')
+        shared=m
     for variant in ('older','alternative','clear'):
         with opened(stats) as index:
             for y in shared.index.parse.raw: index.observe(y)

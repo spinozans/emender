@@ -36,7 +36,21 @@ def test_prefilter_overflow():
 def test_set_credit_and_censor():
     lab=targets([b'abc',b'abc',b'ax'],b'ab'); assert lab==dict(start=1,best=[0,1],lengths=[2,2,1],keep=[[1],[1],[0]])
     x=torch.zeros(5,dtype=torch.double,requires_grad=True)
-    def loss(x):return conditional_loss(x[0],x[1:4],x[4],lab)
+    def loss(x):return conditional_loss(x[0],x[1:4],x[4:],lab)
     assert torch.autograd.gradcheck(loss,(x,))
     g,=torch.autograd.grad(loss(x),x); assert g[0]<0 and g[1]==g[2]<0 and g[3]>0 and g[4]<0
     assert targets([b'abc'],b'a')['keep']==[[]]
+
+
+def test_delayed_keep_first_update():
+    labels = targets([b'abcx', b'abcy', b'abcy'], b'abcy')
+    assert labels['keep']==[[1,1,0],[1,1,1],[1,1,1]]
+    assert labels['best']==[1,2]
+    labels = targets([b'abcx'], b'abcy')
+    keep = torch.zeros(3,requires_grad=True)
+    loss = conditional_loss(torch.tensor(0.),torch.zeros(1),keep,labels)
+    gradient, = torch.autograd.grad(loss,keep)
+    assert gradient[0]==gradient[1]<0 and gradient[2]>0
+    start = torch.tensor(0.,requires_grad=True)
+    miss = conditional_loss(start,torch.zeros(1),keep,targets([b'a'],b'z'))
+    assert torch.autograd.grad(miss,start)[0]>0

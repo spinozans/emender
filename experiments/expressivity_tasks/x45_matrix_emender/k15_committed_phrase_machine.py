@@ -4,15 +4,17 @@ from torch.nn import functional as F
 
 
 def conditional_loss(start, source, keep, labels):
-    # All logits, KEEP is shared across reached cursors. No forced exits scored.
+    # keep[t] is the live KEEP logit AFTER observation t of this rollout,
+    # never the START-prefix logit broadcast over future decisions.
     out = start*0
     if labels['start'] is not None:
         out = F.binary_cross_entropy_with_logits(start,start.new_tensor(float(labels['start'])))
     if labels['best']:
         out = out + source.logsumexp(0)-source[labels['best']].logsumexp(0)
-    observed = [v for row in labels['keep'] for v in row]
+    observed = [(i,v) for row in labels['keep'] for i,v in enumerate(row)]
     if observed:
-        out = out + F.binary_cross_entropy_with_logits(keep.expand(len(observed)),keep.new_tensor(observed))
+        offsets, values = zip(*observed)
+        out = out + F.binary_cross_entropy_with_logits(keep[list(offsets)],keep.new_tensor(values))
     return out
 
 
