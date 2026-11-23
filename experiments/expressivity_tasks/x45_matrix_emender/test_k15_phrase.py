@@ -118,3 +118,35 @@ def test_later_only_credit_to_first_choice():
         assert float(g) == pytest.approx((hi-loss(v))/(2*h),abs=2e-9)
     assert grad[0]>0>grad[1] and abs(grad[-1])>1e-8
     print('later-only gradient [source2,source7,last,start]',grad.tolist())
+
+
+def test_all_bounded_binary_paths_and_cap_exit():
+    raw = b'01010'; delta = [0]*5
+    for future in itertools.product(b'012', repeat=3):
+        with machine(raw,cap=2) as m, torch.no_grad():
+            likelihood = 1.
+            for y in future:
+                p = m.predict(torch.zeros(256,dtype=torch.double))
+                likelihood *= float(p[y]); m.observe(y)
+                for s,_ in m.paths:
+                    assert not s.distance or 1 <= len(m.tape.raw)-s.start <= 2
+            assert likelihood == pytest.approx(reference(raw,bytes(future),delta,2),rel=1e-12,abs=0)
+
+
+def test_forced_phrase_operand_outside_raw_budget_after_growth():
+    from .k15_phrase import State
+    # Three equal expanded AB strings; middle two ABs are single COPY
+    # phrases, not the two-phrase suffix [A,B]. Raw hit cap excludes G.
+    factors = [Factor(0x1e)]*129+[Factor(65),Factor(66),Factor(71),Factor(3,2),
+                                     Factor(49),Factor(3,2),Factor(50),Factor(65),Factor(66)]
+    text, rows = decode(factors); source = phrase_source(rows)
+    assert source.start == 131 and source.content == b'G' and len(rows)>128
+    for seal in (False,True):
+        with machine(text) as m:
+            if seal: assert m.tape.session.rpc('seal')['sealed']==len(text)
+            assert source.start not in m.tape.sources()
+            for a in (-1,len(text)):
+                with pytest.raises(ValueError): m.tape.byte(a)
+            m.paths = [(State(rows),m.paths[0][1])]  # forced past parse, not inferred
+            m.predict(torch.zeros(256,dtype=torch.double)); m.observe(71)
+            assert any(s.distance==len(text)-source.start and float(w.detach())>0 for s,w in m.paths)
