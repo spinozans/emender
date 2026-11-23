@@ -24,7 +24,7 @@ def test_absent_hist_never_writes():
 def test_production_replay_future_perturbation(monkeypatch):
     # Actual resident suffix service; substitute deterministic local probabilities
     # so this test cannot silently require a GPU or an active broker lease.
-    from . import k15_context_run as run
+    from experiments.expressivity_tasks.x45_matrix_emender import k15_context_run as run
     def local(_, prefixes):
         out=np.ones((len(prefixes),256)); out[np.arange(len(prefixes)),[p[-1] for p in prefixes]]=2
         return out/out.sum(axis=1,keepdims=True)
