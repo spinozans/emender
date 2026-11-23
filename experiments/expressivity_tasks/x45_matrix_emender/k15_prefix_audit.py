@@ -3,6 +3,9 @@ import argparse
 from collections import Counter
 import json
 import os
+import runpy
+import subprocess
+import tempfile
 from pathlib import Path
 import time
 
@@ -25,7 +28,13 @@ def history():
     for p in sorted([*root.glob('k15*/*.pt'),*Path('output').glob('k15L*/*.pt')]):
         st=torch.load(p,map_location='cpu',weights_only=True,mmap=True)
         parent=p.parent.name
-        if parent in ('k15_bookmarks_A','k15_bookmarks_B','k15_bookmarks_D','k15_bookmarks_G'):
+        if parent=='k15_bookmarks_A':
+            # Stage A predates native additive bookmark reads; instantiate its pinned implementation.
+            ref='bd0c0239:experiments/expressivity_tasks/x45_matrix_emender/k15_bookmarks.py'
+            with tempfile.NamedTemporaryFile(suffix='.py') as f:
+                f.write(subprocess.check_output(['git','show',ref])); f.flush()
+                legacy=runpy.run_path(f.name)['BookmarkK15'](base,j.EXE); legacy.load_state_dict(st,strict=True); del legacy
+        elif parent in ('k15_bookmarks_B','k15_bookmarks_D','k15_bookmarks_G'):
             net.port=j.InterventionPort(width,dim); net.load_state_dict(st.get('model',st),strict=True)
         else:
             assert st.get('anchor',st.get('anchor_sha256'))==ANCHOR_SHA
