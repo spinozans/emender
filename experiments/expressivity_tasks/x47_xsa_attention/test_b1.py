@@ -1,9 +1,20 @@
 import json
 import pytest
 import torch
-from .b1_head import XSAResidual, pack
+from .b1_head import XSAResidual, pack, transfer
 from .b1_mount import Registry, HERE
 from .bank_read import reference_read
+
+
+def assert_slot_roundtrip(bank, rows):
+    transferred = transfer(bank, 'cpu')
+    assert isinstance(bank.slot_spans, tuple)
+    assert transferred.slot_spans is bank.slot_spans
+    page = transferred.checked()[2]
+    assert len(bank.slot_spans) == page.records
+    assert [[transferred.slot_spans[i] for i in row if i != -1] for row in page.ids.tolist()] == [
+        [span for span, _ in row] for row in rows
+    ]
 
 
 def test_scope_before_open():
@@ -26,7 +37,9 @@ def test_session_causal_oracle():
                     assert [(a.doc,a.start) for a,_ in hits]==expected
                     assert all(v==(p[-1],)*8 for _,v in hits)
                 s.observe(bytes([x]),[(x,)*8]); past[-1]+=bytes([x])
-        rows=r.resolve('context',[[b'\xff',b'\xff'],[b'xyz']]); old=s.version; working=pack(rows,s,'context'); s.seal()
+        rows=r.resolve('context',[[b'\xff',b'\xff'],[b'xyz']]); old=s.version; working=pack(rows,s,'context')
+        assert_slot_roundtrip(working,rows)
+        s.seal()
         with pytest.raises(ValueError): working.checked()
         assert old!=s.version
         with pytest.raises(ValueError): pack(rows,s,'context')
@@ -43,7 +56,19 @@ def test_native_to_reference_head():
             if name=='context':
                 m.observe(b'ABA',[(1,)*8,(2,)*8,(3,)*8]); pats=[b'A',b'B']
             else: pats=m.patterns[:2]
-            rows=r.resolve(name,[pats]); bank=pack(rows,m,name); banks[name]=bank
+            if name == 'P100':
+                by_key = r.resolve(name, [[p] for p in pats])
+                receipts = HERE.parent/'x43_fork_resolved/receipts/p100_query_verification'
+                counts = json.loads((receipts/'scan.json').read_text())['counts']
+                registered = json.loads((receipts/'registration.json').read_text())['patterns']
+                for entry, hits in zip((2, 6), by_key, strict=True):
+                    assert len(hits) == sum(counts[entry])
+                    assert registered[entry]['offset'] in {m.starts[a.doc]+a.start for a, _ in hits}
+                rows = [by_key[0] + by_key[1]]
+            else:
+                rows = r.resolve(name,[pats])
+            bank=pack(rows,m,name); banks[name]=bank
+            assert_slot_roundtrip(bank,rows)
             if name=='P100':
                 with pytest.raises(ValueError): pack(rows,r.mounts['F6'],'F6')
             if name=='F6':
@@ -57,9 +82,6 @@ def test_native_to_reference_head():
                     expected+=hits
                 assert [(a.doc,a.start) for a,_ in rows[0]]==expected
                 with pytest.raises(OverflowError): r.resolve(name,[[m.patterns[2]]])
-            if name=='P100':
-                scan=json.loads((HERE.parent/'x43_fork_resolved/receipts/p100_query_verification/scan.json').read_text()); assert len(rows[0])==sum(sum(scan['counts'][i]) for i in (2,6))
-                coords=[m.starts[a.doc]+a.start for a,_ in rows[0]]; assert {1000003,17000000019}<=set(coords)
             means[name]=torch.tensor([v for _,v in rows[0]],dtype=torch.float32).mean(0)
         for names in [('context',),('F6',),('P100',),('context','F6','P100'),('context','P100'),('P100','F6','context')]:
             h=torch.ones(1,8); reads=[(1,banks[n]) for n in names]; y=model(h,reads,read=reference_read)

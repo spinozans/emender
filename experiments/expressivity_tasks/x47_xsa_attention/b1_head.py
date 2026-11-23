@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 import torch
 from torch import nn
+from .b1_mount import Span
 from .bank_read import BoundPage
 from .bank_read_triton import triton_read
 
@@ -11,6 +12,7 @@ from .bank_read_triton import triton_read
 class WorkingSet:
     mount: object
     version: str
+    slot_spans: tuple[Span, ...]  # Host-only inverse map; one entry per distinct K/V slot.
     tensors: tuple
 
     def checked(self):
@@ -31,12 +33,12 @@ def pack(rows, mount, name):
                 raise ValueError('inconsistent value identity')
             ids[i,j]=slots[addr]
     v=torch.tensor(values,dtype=torch.float32).reshape(-1,8)
-    return WorkingSet(mount,mount.version,(v.flip([1])+0.25,v,BoundPage.from_cpu(ids,len(v)),torch.zeros_like(ids,dtype=torch.float32)))
+    return WorkingSet(mount,mount.version,tuple(slots),(v.flip([1])+0.25,v,BoundPage.from_cpu(ids,len(v)),torch.zeros_like(ids,dtype=torch.float32)))
 
 
 def transfer(bank,device):
     k,v,p,b=bank.checked()
-    return WorkingSet(bank.mount,bank.version,(k.to(device),v.to(device),BoundPage(p.ids.to(device),p.records),b.to(device)))
+    return WorkingSet(bank.mount,bank.version,bank.slot_spans,(k.to(device),v.to(device),BoundPage(p.ids.to(device),p.records),b.to(device)))
 
 
 class XSAResidual(nn.Module):
