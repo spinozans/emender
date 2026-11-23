@@ -108,3 +108,20 @@ def main(out):
         j.emit(complete=True,dev_pass=gate)
 
 if __name__=='__main__': main(Path(sys.argv[1]))
+
+
+@torch.no_grad()
+def copy_logprobs(logits, sites, controller, *, noop=False):
+    """Decode one K15 pass without targets. No-op always keeps the latest survivor."""
+    score, desc = controller
+    lp = logits[0].float().log_softmax(-1)
+    if not sites:
+        return lp
+    pos = [r[0] for r in sites]
+    latest = torch.tensor([r[1][-1] for r in sites], device=lp.device)
+    alternate = torch.tensor([r[1] for r in desc], device=lp.device)
+    source = latest if noop else torch.where(score > 0, alternate, latest)
+    probs = .95 * lp[pos].exp()
+    probs[torch.arange(len(pos), device=lp.device),source] += .05
+    lp[pos] = probs.clamp_min(1e-30).log()
+    return lp
