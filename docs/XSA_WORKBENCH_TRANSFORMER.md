@@ -1,8 +1,8 @@
 # A small Transformer over a rebuilt working context
 
-**Design proposal, not a measured model.** Give the Transformer a small workbench, not a 100 GB prompt. At each prediction it sees recent bytes and a few things it has chosen to bring into view: branches of an index, passages, bookmarks, or its own saved computations. It can rearrange that view, ask another question, and look again before predicting a byte. The same Transformer runs on each view. Discarding the view does not discard the history.
+**Architecture design; first loop implemented, general LM untested.** Give the Transformer a small workbench, not a 100 GB prompt. At each prediction it sees recent bytes and a few things it has chosen to bring into view: branches of an index, passages, bookmarks, or its own saved computations. It can rearrange that view, ask another question, and look again before predicting a byte. The same Transformer runs on each view. Discarding the view does not discard the history.
 
-**What to build first:** one untrained prediction loop that follows a branch because of what it read, saves a computed value, and uses that value on a later byte. Make the trace checkable by hand before tuning the model or measuring speed.
+**First implementation:** [W1 runnable trace and measurements](../experiments/expressivity_tasks/x47_xsa_attention/RESULT_W1_WORKBENCH.md). Before training, the same small Transformer on CPU and GPU followed different branches when the archive changed and used a conditional write on the next byte. In the four-document fixture it produced the same byte distributions as direct suffix backoff, at higher cost. The broader design below is not a claim of learned navigation or natural-language gains.
 
 ## What lives where?
 
