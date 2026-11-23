@@ -82,7 +82,8 @@ class Workbench(nn.Module):
                 [0,4,0,4,-4,-4,4,0], [0,0,0,0,0,4,0,4]]))
             self.op.bias.copy_(torch.tensor([0,-1,-2,-11,-7]))
 
-    def forward(self, packed: torch.Tensor, record: torch.Tensor | None):
+    def encode(self, packed: torch.Tensor, record: torch.Tensor | None):
+        """Shared W1/W2 workbench; typed register layout and birth weights unchanged."""
         x = packed.clone()
         ids = packed[:8, BYTE_ID].long()
         x[:, -16:] += self.slot
@@ -92,7 +93,10 @@ class Workbench(nn.Module):
         q,k,v = self.qkv(x).view(W, 3, H, D//H).permute(1, 2, 0, 3).unbind(0)
         context = F.scaled_dot_product_attention(q[None], k[None], v[None], attn_mask=self.mask)
         z = x + self.out(context[0].transpose(0, 1).reshape(W, D))
-        z = z + self.ff(z)
+        return z + self.ff(z)
+
+    def forward(self, packed: torch.Tensor, record: torch.Tensor | None):
+        z = self.encode(packed, record)
         flags = z[PLAN, FLAGS]
         evidence, present = positive_dist(z[[RL, RA, RC, RR], :256])
         # Do not let the child vote one step early. For recall, do not vote twice.
