@@ -121,6 +121,19 @@ class NaturalMachine(Machine):
         super().observe(y)
 
 
+def all_byte_window_loss(model, head, weights, index, window):
+    """Future uniform-window objective. Caller owns a fresh native index; no step here."""
+    if len(window) != 136 or index.parse.raw:
+        raise ValueError("requires a fresh index and one complete 128+8 window")
+    state = NaturalMachine(model, index, window[:128], head, weights)
+    losses = []
+    for target in window[128:]:
+        law = state.predict()
+        losses.append(-law[target].log())
+        state.observe(target)
+    return torch.stack(losses).mean()
+
+
 def birth():
     from .k15_phrase_qualification import backbone, ANCHOR_SHA
     torch.manual_seed(3411); m = PrefixK15(backbone()).eval(); h = PhraseQuery(m.write.out_features)

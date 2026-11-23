@@ -33,3 +33,18 @@ def test_prefix_replay_and_masked_suffix():
     live=predict(raw[:131],raw[131:]); m=Small(); head=PhraseQuery(8)
     buf.seek(0); a,b,prefix=torch.load(buf,weights_only=True); m.load_state_dict(a); head.load_state_dict(b)
     assert torch.equal(live,predict(prefix,b'!!!!'))
+
+
+def test_training_objective_scores_all_eight_then_requires_reset():
+    import pytest
+    from .k15_natural_preflight import all_byte_window_loss
+    m=Small(); head=PhraseQuery(8); raw=bytes(range(136)); weights=[0.]*7
+    with opened(Counter(),1000) as ix:
+        actual=all_byte_window_loss(m,head,weights,ix,raw)
+        with pytest.raises(ValueError): all_byte_window_loss(m,head,weights,ix,raw)
+    with opened(Counter(),1000) as ix:
+        state=NaturalMachine(m,ix,raw[:128],head,weights); total=0.
+        for y in raw[128:]:
+            law=state.predict()
+            total-=law[y].log().item(); state.observe(y)
+    assert abs(actual.item()-total/8)<1e-6
