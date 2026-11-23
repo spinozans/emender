@@ -89,7 +89,11 @@ def test_device_parity(n,f,d,dtype):
     yt = triton_read(*gpu[:3],page,gpu[3]); yr = reference_read(*cpu[:3],BoundPage.from_cpu(ids,n),cpu[3])
     gt = torch.autograd.grad((yt*u.cuda()).sum(),gpu); gr = torch.autograd.grad((yr*u.double()).sum(),cpu)
     tol = dict(rtol=1e-4,atol=3e-5) if dtype==torch.float32 else dict(rtol=.03,atol=.02)
+    errors = []
     for a,e in zip((yt,*gt),(yr,*gr)):
-        torch.testing.assert_close(a.detach().cpu().double(),e.detach(),**tol)
+        a = a.detach().cpu().double(); e = e.detach()
+        errors.append((a-e).abs().max().item() if a.numel() else 0.)
+        torch.testing.assert_close(a,e,**tol)
+    print('parity', n, f, d, str(dtype), 'max_abs[y,q,k,v,log_prior]', errors)
     assert yt.detach().cpu()[(ids < 0).all(1)].count_nonzero() == 0
     assert gt[-1].detach().cpu()[ids < 0].count_nonzero() == 0
