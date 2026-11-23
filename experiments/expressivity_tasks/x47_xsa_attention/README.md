@@ -13,3 +13,5 @@ B1: [registered mounted-read protocol](B1_PROTOCOL.md) and [result, capability m
 W1: [rebuilt-workbench protocol](W1_PROTOCOL.md) and [runnable Transformer trace, CPU/GPU parity and paired decode clocks](RESULT_W1_WORKBENCH.md).
 
 W2: [current-byte join protocol](W2_PROTOCOL.md) and [delayed cue, concurrent branch reads, matched ablations and fixed join cost](RESULT_W2_CURRENT_JOIN.md).
+
+W3: [natural all-byte protocol](W3_PROTOCOL.md) and [4.19M-target Pile training, P100 branch pages and the development veto](RESULT_W3_NATURAL.md).
