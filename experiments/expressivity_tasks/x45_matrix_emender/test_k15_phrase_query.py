@@ -26,3 +26,37 @@ def test_delayed_credit_enumeration():
         expect=(1-a)*lit[y]+sum(a*w*((1-p)*lit[y]+p*int(i==y)) for w,p,i in zip(scores.softmax(0),k,which))
         assert torch.allclose(law(scores)[y],expect)
     assert torch.isclose(law(scores).sum(),scores.new_tensor(1.))
+
+
+def test_cursor_credit_at_offset_one():
+    from types import SimpleNamespace
+    from .k15_phrase_query import PhraseQuery
+    from .k15_committed_phrase_machine import Machine
+    torch.manual_seed(7)
+    model=SimpleNamespace(write=torch.nn.Linear(8,8),phase=torch.nn.Linear(8,2),
+                          operand=torch.nn.Linear(3,1),transition=torch.nn.Embedding(3,8),
+                          neural=lambda raw,fb: (fb,fb.new_full((256,),1/256)))
+    with opened(Counter()) as ix:
+        m=Machine(model,ix,fixture(250,False),PhraseQuery(8)); _,ids=ix.sources()
+        m.predict(); m.observe(85); law=m.predict(); reached=[(i,1) for i in ids]
+        assert set(m.cursor_logits)==set(reached)
+        logits=[m.cursor_logits[key] for key in reached]; assert logits[0]!=logits[1]
+        grads=torch.autograd.grad(-law[120].log(),logits)
+        for i,g in zip(ids,grads):
+            supports_x=ix.parse.raw[ix.parse.rows[i].start+1]==120
+            assert g<0 if supports_x else g>0
+
+
+def test_archived_paired_address_fit():
+    import json
+    from pathlib import Path
+    from .k15_phrase_query import PhraseQuery
+    root=Path(__file__).parent/'receipts/k15_phrase_query'
+    receipt=json.loads((root/'witness1.json').read_text())
+    state=torch.load(root/'controller.pt',map_location='cpu',weights_only=True)
+    head=PhraseQuery(len(state['center'])); head.load_state_dict(state,strict=True)
+    for case,trace in enumerate(receipt['traces']):
+        a={r['arm']:r for r in receipt['after'] if r['case']==case}; fit=a['fitted']
+        assert fit['margin']>0 and fit['top']==fit['good'] and a['wrong_query']['margin']<0
+        assert all(fit['nll']<a[k]['nll'] for k in ('uniform','compiled','wrong_query'))
+        assert abs(trace['live_nll']-fit['nll'])<1e-5 and trace['cache_error']<1e-5
