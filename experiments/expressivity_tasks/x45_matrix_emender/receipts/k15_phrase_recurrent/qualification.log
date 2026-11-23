@@ -1,0 +1,26 @@
+/home/erikg/emender/.venv/lib/python3.12/site-packages/fla/utils.py:432: UserWarning: Triton is not supported on current platform, roll back to CPU.
+  warnings.warn(('Triton is not supported on current platform, roll back to CPU.'), stacklevel=1)
+/home/erikg/emender/.venv/lib/python3.12/site-packages/fla/utils.py:432: UserWarning: Triton is not supported on current platform, roll back to CPU.
+  warnings.warn(('Triton is not supported on current platform, roll back to CPU.'), stacklevel=1)
+/home/erikg/emender/.venv/lib/python3.12/site-packages/fla/utils.py:432: UserWarning: Triton is not supported on current platform, roll back to CPU.
+  warnings.warn(('Triton is not supported on current platform, roll back to CPU.'), stacklevel=1)
+{"trace": [["start", 2, 65, 128], ["continue", 2, 66, 128], ["start", 1, 66, 129]], "phrase_accesses": [[128, 126, 128]], "forwards": 3}
+{"trace": [["literal", 0, 73, 128], ["literal", 0, 32, 129]], "phrase_accesses": [], "forwards": 2}
+{"trace": [["start", 1, 66, 128]], "phrase_accesses": [], "forwards": 1}
+{"seconds": 47.99210475292057, "rss_kib": 4510432}
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/erikg/emender/experiments/expressivity_tasks/x45_matrix_emender/k15_phrase_qualification.py", line 71, in <module>
+    if __name__=='__main__': main()
+                             ^^^^^^
+  File "/home/erikg/emender/experiments/expressivity_tasks/x45_matrix_emender/k15_phrase_qualification.py", line 60, in main
+    grads = torch.autograd.grad(loss, (first[0].weight, first[-1].payload, base.blocks[0].norm1.weight), allow_unused=False)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/.venv/lib/python3.12/site-packages/torch/autograd/__init__.py", line 503, in grad
+    result = _engine_run_backward(
+             ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/.venv/lib/python3.12/site-packages/torch/autograd/graph.py", line 841, in _engine_run_backward
+    return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: One of the differentiated Tensors appears to not have been used in the graph. Set allow_unused=True if this is the desired behavior.
