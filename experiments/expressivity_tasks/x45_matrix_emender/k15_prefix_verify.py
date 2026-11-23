@@ -33,6 +33,7 @@ def summary():
         parts[arm]={}
         for k in ('start','continue','mismatch','no-copy'):
             nll=[v['nll'] for v in rows if v['part']==k]; parts[arm][k]=[len(nll),np.mean(nll) if nll else None]
+        # modal_ages counts pre-observation modal COPY-edge ages, not an executed parse.
         cp=[v['decision'] for v in rows if v['decision'][0]]
         stats[arm]=dict(pre_entropy=np.mean([v['entropy'] for v in rows]),mean_post=np.mean([v['ops'] for v in rows],axis=0).tolist(),distance_range=[min(v[1] for v in cp),max(v[1] for v in cp)] if cp else None,modal_ages=dict(Counter(v[2] for v in cp)),wall_s=sum(d['seconds'] for d in docs))
     for a in ('off','indexed',*parts): metrics[a]=float(np.mean([r[a] for r in early]))
