@@ -39,6 +39,7 @@ class CoupledPort(nn.Module):
 
     def forward(self, mixer, hidden, ids, session, forced=None, audit=False):
         raw = bytes(ids[0].tolist()); n = len(raw)
+        if not 1 <= n <= 512: raise ValueError("coupled port expects 1..512 same-document bytes")
         ctx = causal_context(hidden, mixer.ctx).flatten(2)
         q = F.normalize(mixer.query_key(ctx)[0,:,:mixer.key_dim].float(), dim=-1)
         out = hidden.new_zeros(n, mixer.value_dim).float(); events=[]; gates=[]

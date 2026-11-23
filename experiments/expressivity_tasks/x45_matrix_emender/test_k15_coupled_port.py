@@ -48,3 +48,14 @@ def test_reserved_row_against_direct_oracle_and_gated_gradients():
         expected[0,t]=.05*r
     torch.testing.assert_close(zw,expected); (zw.square().sum()+gate[0][1]).backward()
     assert all(p.grad is not None and torch.isfinite(p.grad).all() and p.grad.norm()>0 for p in port.parameters())
+
+
+def test_stage_restart_requires_receipted_checkpoint(tmp_path):
+    import hashlib
+    import pytest
+    from .k15_coupled_launch import stage_restart
+    prev=tmp_path/'prev'; out=tmp_path/'out';prev.mkdir();out.mkdir()
+    (prev/'launch.json').write_text('{"pid":99999999,"starttime":"0"}');(prev/'model.pt').write_bytes(b'snapshot');(prev/'oracle').write_text('exact')
+    with pytest.raises(ValueError,match='hash mismatch'):stage_restart(out,prev,'bad')
+    assert not (out/'model.pt').exists()
+    stage_restart(out,prev,hashlib.sha256(b'snapshot').hexdigest()); assert (out/'model.pt').read_bytes()==b'snapshot' and (out/'oracle').read_text()=='exact'
