@@ -11,6 +11,7 @@ def diagnostics(out):
         w=cfg[h]['weights']; bank,cheap=cfg[h]['pair']; loss=lambda m:np.array([r[h]['scores'][m][w[m]] for r in rows]); b=loss(bank); c=loss(cheap); base=loss('base'); report[h]={}
         for name,a in [('always_cheap_over_base',base-c),('hindsight_choose_bank_over_cheap',c-np.minimum(c,b)),('hindsight_abstain_over_cheap',c-np.minimum(c,base)),('hindsight_abstain_or_bank_over_cheap',c-np.minimum.reduce([c,b,base]))]:
             report[h][name]=interval(a.mean(1))
+        diverse=np.array([[len(v)>1 for v in r[h]['dist']['aggregate']] for r in rows]); delta=np.array([np.array(r[h]['scores']['newest'][1])-r[h]['scores']['aggregate'][1] for r in rows]); report[h]['distinct_live_continuations']=dict(bytes=int(diverse.sum()),docs=int(diverse.any(1).sum()),fixed05_gain=float(delta[diverse].mean()) if diverse.any() else None)
         report[h]['transactions']={}
         for mode in (bank,cheap):
             ts=[r['transactions'][f'{h}:{mode}'] for r in rows if 'transactions' in r];
