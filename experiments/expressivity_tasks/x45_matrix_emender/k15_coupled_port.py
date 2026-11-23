@@ -52,7 +52,9 @@ class CoupledPort(nn.Module):
                 lengths, positions, bs=zip(*cs)
                 emb=self.byte.weight[list(bs) if self.mode!='echo' else [raw[stop-1]]*len(bs)]
                 scores=(emb @ self.query(h)).float()/emb.shape[-1]**.5 + q.new_tensor(lengths)*0.6
-                evidence=scores.softmax(0) @ emb.float(); joint=torch.cat((h,evidence))
+                evidence=scores.softmax(0) @ emb.float()
+                if self.mode=='matched_echo': evidence=self.byte.weight[raw[stop-1]]
+                joint=torch.cat((h,evidence))
                 out[stop-1]=out[stop-1]+.05*evidence
                 logit=self.action(joint).squeeze(); gates.append((stop,logit)); idx=int(scores.detach().argmax())
                 write=(forced[stop] if forced and stop in forced else self.mode=='always' or (self.mode!='skip' and logit.item()>=0))
@@ -65,12 +67,13 @@ class CoupledPort(nn.Module):
                 origin,addr=handle
                 weights=q[stop:end] @ key
                 recalled=weights[:,None]*value
-                if origin==stop:
+                if self.mode=='no_latent': recalled=recalled*0
+                if origin==stop and self.mode!='no_cursor':
                     # Address progression is validated against only the bytes already input.
                     for t in range(stop,min(end,stop+16)):
                         k=t-stop+1
                         if addr+k>=origin or raw[addr:addr+k]!=raw[origin:t+1]: break
                         b=session.rpc(f'byte {addr+k}')['byte']; assert b==raw[addr+k]
-                        recalled=recalled.clone(); recalled[t-stop]=recalled[t-stop]+self.byte.weight[b if self.mode!='echo' else raw[t]]
+                        recalled=recalled.clone(); recalled[t-stop]=recalled[t-stop]+self.byte.weight[b if self.mode not in ('echo','matched_echo') else raw[t]]
                 out[stop:end]=out[stop:end]+.05*recalled
         return out[None],events,gates,[]

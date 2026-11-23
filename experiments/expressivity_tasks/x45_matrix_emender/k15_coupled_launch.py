@@ -14,7 +14,9 @@ timeout --kill-after=15s 1200 .venv/bin/python -u -m "experiments.expressivity_t
 '''
 if __name__ == '__main__':
     module = 'k15_coupled_training'
-    if sys.argv[2:]: raise ValueError('unexpected argument')
+    if sys.argv[2:] == ["diagnostic"]:
+        module = "k15_coupled_diagnostic"; SCRIPT = SCRIPT.replace("15s 1200", "15s 600")
+    elif sys.argv[2:]: raise ValueError("unexpected argument")
     out = Path(sys.argv[1]).resolve();out.mkdir(exist_ok=False, parents=True)
     with (out/'console').open('xb') as log:
         p=subprocess.Popen(['bash','-c',SCRIPT,'bookmarks',str(out),module],cwd=ROOT,
