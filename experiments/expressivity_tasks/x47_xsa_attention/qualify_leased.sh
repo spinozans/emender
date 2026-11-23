@@ -17,7 +17,7 @@ grep -qx "pid=$$" "$OUT/initial"
 git rev-parse HEAD > "$OUT/ref"
 finish(){ rc=$?; set +e; lease_snapshot last; gpu_lease_release; if grep -qx "pid=$$" "$file" 2>/dev/null; then echo 'lease not released' >&2; exit 1; fi; printf 'released_epoch=%s\nrc=%d\n' "$(date +%s)" "$rc" > "$OUT/released"; exit "$rc"; }
 trap finish EXIT
-.venv/bin/python -c 'import torch; assert torch.cuda.is_available() and torch.cuda.device_count()==1; print(torch.cuda.get_device_name(),flush=True)'
+timeout -k 2 15 .venv/bin/python -c 'import torch; assert torch.cuda.is_available() and torch.cuda.device_count()==1; print(torch.cuda.get_device_name(),flush=True)'
 timeout -k 5 120 .venv/bin/python -m pytest -q -s "$D/test_bank_read.py" | tee "$OUT/parity.txt"
 grep -q '14 passed' "$OUT/parity.txt"
 lease_snapshot after-parity

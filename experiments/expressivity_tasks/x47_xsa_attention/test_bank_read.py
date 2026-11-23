@@ -67,7 +67,8 @@ def test_empty_table():
 @pytest.mark.parametrize('dtype',[torch.float32,torch.bfloat16])
 @pytest.mark.parametrize('n,f,d',[(0,7,17),(1,1,1),(8,7,31),(53,32,64),(89,64,128)])
 def test_device_parity(n,f,d,dtype):
-    if not torch.cuda.is_available():
+    from .b1_lease import approved
+    if not approved() or not torch.cuda.is_available():
         pytest.skip('requires approved leased GPU; CPU oracle is separate')
     from .bank_read_triton import triton_read
     g = torch.Generator().manual_seed(3401); r = 7
