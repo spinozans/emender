@@ -1,0 +1,52 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.0.3, pluggy-1.6.0
+rootdir: /home/erikg/emender
+configfile: pyproject.toml
+plugins: timeout-2.4.0, anyio-4.13.0
+collected 17 items
+
+experiments/expressivity_tasks/x47_xsa_attention/test_b1.py .FF          [ 17%]
+experiments/expressivity_tasks/x47_xsa_attention/test_bank_read.py ....s [ 47%]
+sssssssss                                                                [100%]
+
+=================================== FAILURES ===================================
+__________________________ test_session_causal_oracle __________________________
+experiments/expressivity_tasks/x47_xsa_attention/test_b1.py:24: in test_session_causal_oracle
+    hits=r.resolve('context',[[p]])[0]
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+experiments/expressivity_tasks/x47_xsa_attention/b1_mount.py:58: in resolve
+    hits = mount.lookup(patterns)
+           ^^^^^^^^^^^^^^^^^^^^^^
+experiments/expressivity_tasks/x47_xsa_attention/b1_mount.py:158: in lookup
+    positions=self.command(f'locate {p.hex()} 0 {len(self.values)} 8')['positions']; out[p]=[]
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+experiments/expressivity_tasks/x47_xsa_attention/b1_mount.py:141: in command
+    require(line,'session failed'); return json.loads(line)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+experiments/expressivity_tasks/x47_xsa_attention/b1_mount.py:28: in require
+    raise ValueError(message)
+E   ValueError: session failed
+----------------------------- Captured stderr call -----------------------------
+xsa: error: expected append HEX, branch HEX, end, seal, seal_async or status
+________________________ test_native_to_reference_head _________________________
+experiments/expressivity_tasks/x47_xsa_attention/test_b1.py:45: in test_native_to_reference_head
+    rows=r.resolve(name,[pats]); bank=pack(rows,m,name); banks[name]=bank
+         ^^^^^^^^^^^^^^^^^^^^^^
+experiments/expressivity_tasks/x47_xsa_attention/b1_mount.py:58: in resolve
+    hits = mount.lookup(patterns)
+           ^^^^^^^^^^^^^^^^^^^^^^
+experiments/expressivity_tasks/x47_xsa_attention/b1_mount.py:158: in lookup
+    positions=self.command(f'locate {p.hex()} 0 {len(self.values)} 8')['positions']; out[p]=[]
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+experiments/expressivity_tasks/x47_xsa_attention/b1_mount.py:141: in command
+    require(line,'session failed'); return json.loads(line)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+experiments/expressivity_tasks/x47_xsa_attention/b1_mount.py:28: in require
+    raise ValueError(message)
+E   ValueError: session failed
+----------------------------- Captured stderr call -----------------------------
+xsa: error: expected append HEX, branch HEX, end, seal, seal_async or status
+=========================== short test summary info ============================
+FAILED experiments/expressivity_tasks/x47_xsa_attention/test_b1.py::test_session_causal_oracle
+FAILED experiments/expressivity_tasks/x47_xsa_attention/test_b1.py::test_native_to_reference_head
+=================== 2 failed, 5 passed, 10 skipped in 25.77s ===================

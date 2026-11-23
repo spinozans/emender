@@ -16,6 +16,8 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 ROOT = Path('/mnt/nvme2n1/erikg')
 XSA = Path.home() / 'sxgc/xsa/target/release/xsa'
+SESSION_EXE = Path.home() / 'sxgc/xsa/target/debug/xsa'
+SESSION_SHA = '87d917c19518e7dd25976420b25b2fbebef5fdcb36a09bc39e0ed76e3c96f40f'
 EXE_SHA = 'fdf5f97cb23d35e427161b60f9d7be47f5eeed6fd0bbf1a4bf4b81dbb6c0f1f0'
 
 
@@ -47,7 +49,8 @@ class Registry:
         if name not in self.allowed or excluded_docs or not whole_bank:
             raise PermissionError('only entire authorized banks are implemented')
         if name not in self.mounts:
-            require(digest(XSA.read_bytes()) == EXE_SHA, 'native identity')
+            exe,sha = (SESSION_EXE,SESSION_SHA) if name=='context' else (XSA,EXE_SHA)
+            require(digest(exe.read_bytes()) == sha, 'native identity')
             self.mounts[name] = Session() if name == 'context' else Archive(name)
         return self.mounts[name]
 
@@ -128,7 +131,7 @@ class Archive:
 
 class Session:
     def __init__(self):
-        self.proc=subprocess.Popen([XSA,'session','16'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
+        self.proc=subprocess.Popen([SESSION_EXE,'session','16'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
         self.identity=uuid.uuid4().hex; self.generation=0; self.values=[]; self.starts=[0]
 
     @property
