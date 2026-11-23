@@ -1,0 +1,85 @@
+"""Single-prefix differentiable feedback; no neural choice of factor boundaries."""
+import torch
+from torch.nn import functional as F
+
+
+def conditional_loss(start, source, keep, labels):
+    # All logits, KEEP is shared across reached cursors. No forced exits scored.
+    out = start*0
+    if labels['start'] is not None:
+        out = F.binary_cross_entropy_with_logits(start,start.new_tensor(float(labels['start'])))
+    if labels['best']:
+        out = out + source.logsumexp(0)-source[labels['best']].logsumexp(0)
+    observed = [v for row in labels['keep'] for v in row]
+    if observed:
+        out = out + F.binary_cross_entropy_with_logits(keep.expand(len(observed)),keep.new_tensor(observed))
+    return out
+
+
+class Machine:
+    def __init__(self, model, index, prefix):
+        assert len(prefix)==128
+        self.m, self.index = model,index
+        self.feedback = model.write.bias.new_zeros(model.write.out_features)
+        self.values = []
+        for y in prefix:
+            self.values.extend(self.feedback for _ in index.observe(y))
+        self.last_hidden = None
+        self.post = {None:self.feedback.new_ones(())}
+        self.pending = None
+        self.calls = 0
+
+    def predict(self, force=None, clear=False):
+        assert self.pending is None
+        f = self.index.parse
+        h, lit = self.m.neural(f.raw,self.feedback)
+        self.calls += 1
+        lit = lit*(1-1e-6)+1e-6/256
+        start, keep = self.m.phase(h).unbind()
+        depth, ids = self.index.sources()
+        source = torch.stack([self.m.operand(torch.stack((h.new_tensor(float(depth)),
+                    h.new_tensor((f.rows[i].start-len(f.raw))/len(f.raw)), self.values[i].mean()))).squeeze(0) for i in ids]) if ids else h[:0]
+        weights = source.softmax(0)
+        if force is not None:
+            weights = F.one_hot(torch.tensor(ids.index(force)),len(ids)).to(h)
+        edges = []
+        idle = h.new_zeros(())
+        def copy(op, i, offset, mass):
+            row = f.rows[i]
+            assert row.start+offset < row.end <= len(f.raw)
+            byte = self.index.raw.rpc(f'byte {row.start+offset}')['byte']
+            edges.append((op,(i,offset+1),byte,mass,self.values[i]*(0 if clear else 1)))
+        for cursor,p in self.post.items():
+            if cursor is not None:
+                i,k = cursor
+                if k < f.rows[i].end-f.rows[i].start:
+                    copy(2,i,k,p*keep.sigmoid()); idle = idle+p*(1-keep.sigmoid()); continue
+            idle = idle+p
+        a = start.sigmoid() if ids else start*0
+        for i,w in zip(ids,weights):
+            copy(1,i,0,idle*a*w)
+        literal_mass = idle*(1-a)
+        law = lit*literal_mass
+        if edges:
+            law = law.index_add(0,torch.tensor([e[2] for e in edges]),torch.stack([e[3] for e in edges]))
+        edges.append((0,None,None,literal_mass,h*0))
+        self.pending = h,lit,edges,law
+        self.scores = start,source,keep
+        return law
+
+    def observe(self,y):
+        h,lit,edges,law = self.pending
+        post = {}; feedback = torch.zeros_like(h)
+        for op,key,byte,p,value in edges:
+            if byte is not None and byte!=y: continue
+            w = p*(lit[y] if byte is None else 1)/law[y]
+            post[key] = post.get(key,0)+w
+            feedback = feedback+w*(self.m.transition.weight[op]+value)
+        self.feedback = .125*(feedback+.25*self.feedback).tanh()
+        self.post = post
+        for row in self.index.observe(y):
+            # On mismatch the copy ended at the preceding observation.
+            last = h if row.end == len(self.index.parse.raw) else self.last_hidden
+            self.values.append(self.m.write(last).tanh() if last is not None else torch.zeros_like(h))
+        self.last_hidden = h
+        self.pending = None
