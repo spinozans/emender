@@ -66,11 +66,12 @@ class Registry:
             self.mounts['context'].close()
 
 
-class Archive:
-    def __init__(self, name):
+class ArchiveDescriptor:
+    """Validate the B1 immutable v10 + XSEP descriptor without a query policy."""
+    def __init__(self, name, conf, root):
         self.name = name
-        conf = json.loads((HERE/'b1_mounts.json').read_text())[name]
-        files = conf['files']; paths = [ROOT / r['path'] for r in files]
+        files = conf["files"]; paths = [root / r["path"] for r in files]
+        require(len(files) == 4 and "directory_sha256" in files[0] and all("sha256" in f for f in files[2:]), "descriptor identities")
         self.index, self.text, seps, _ = paths
         self.version = 'span8-v1:' + digest(json.dumps(conf, sort_keys=True).encode())
         for r, path in zip(files, paths):
@@ -95,8 +96,13 @@ class Archive:
         require((magic,v,docs,length,base,stride)==(b'XSEP',1,conf['docs'],size,0,64) and anchors == (docs+63)//64 and len(data)==48+docs*4+anchors*8,'XSEP layout')
         delta = np.frombuffer(data,'<u4',docs,48)
         self.starts = np.cumsum(delta,dtype=np.int64)
-        require(delta[0]==0 and delta[1:].all() and self.starts[-1]<size and np.array_equal(self.starts[::64],np.frombuffer(data,'<u8',anchors,48+4*docs)), 'XSEP starts')
+        require(docs>0 and delta[0]==0 and delta[1:].all() and self.starts[-1]<size and np.array_equal(self.starts[::64],np.frombuffer(data,'<u8',anchors,48+4*docs)), 'XSEP starts')
         self.size = size
+
+
+class Archive(ArchiveDescriptor):
+    def __init__(self, name):
+        super().__init__(name, json.loads((HERE/"b1_mounts.json").read_text())[name], ROOT)
         if name == 'P100':
             reg = HERE.parent/'x43_fork_resolved/receipts/p100_query_verification/registration.json'
             pats = json.loads(reg.read_text())['patterns']; self.patterns = tuple(bytes.fromhex(pats[i]['hex']) for i in (2,6))
