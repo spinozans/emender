@@ -42,12 +42,15 @@ class Machine:
             v = v + self.controller.value(state).tanh()
         self.values.append(v)
 
+    def literal(self, raw, neural_law):
+        return neural_law
+
     def predict(self, force=None, clear=False):
         assert self.pending is None and not self.index.parse.ended
         f = self.index.parse
         h, lit = self.m.neural(f.raw,self.feedback)
         self.calls += 1
-        lit = lit*(1-1e-6)+1e-6/256
+        lit = self.literal(f.raw, lit)*(1-1e-6)+1e-6/256
         start, keep = self.m.phase(h).unbind()
         # Keep raw logits for supervision; FP32 mixture complements must stay nonzero.
         start_prob = start.float().clamp(-12,12).sigmoid()
