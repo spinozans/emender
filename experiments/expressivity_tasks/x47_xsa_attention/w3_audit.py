@@ -5,8 +5,8 @@ import subprocess
 from functools import lru_cache
 
 import numpy as np
-from .w3_data import OUT,STOCK,FLAG,T,getwindow,sha,dump
-from .b1_mount import HERE,NVME
+from .w3_data import OUT,STOCK,getwindow,sha,dump
+from .b1_mount import HERE,ROOT as NVME
 from .workbench_witness import require
 
 
