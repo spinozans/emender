@@ -48,7 +48,7 @@ class Machine:
             row = f.rows[i]
             assert row.start+offset < row.end <= len(f.raw)
             byte = self.index.raw.rpc(f'byte {row.start+offset}')['byte']
-            edges.append((op,(i,offset+1),byte,mass,self.values[i]*(0 if clear else 1)))
+            edges.append((op,(i,offset+1),byte,mass,self.values[i]*(0 if clear and op==1 and i==force else 1)))
         for cursor,p in self.post.items():
             if cursor is not None:
                 i,k = cursor

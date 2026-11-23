@@ -5,6 +5,7 @@ import os
 import resource
 import sys
 import time
+from copy import copy
 from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
@@ -79,20 +80,27 @@ def witness(stats):
     from .k15_committed_phrase_machine import Machine
     assert torch.get_num_threads()==4
     torch.manual_seed(3411); model=PrefixK15(backbone()); results=[]; laws=[]; literals=[]
-    for variant in ('older','alternative','clear'):
-        with opened(stats) as index:
+    with opened(stats) as trunk:
+            index=trunk
             m=Machine(model,index,b'z'*128)
             for y in b'#ABCD'+b'ABCD'*8:
                 _,ids=index.sources(); f=index.parse
                 if len(ids)>=2 and all(f.rows[i].end-f.rows[i].start==4 for i in ids[:2]): break
-                m.predict(); m.observe(y)
+                with torch.no_grad(): m.predict()
+                m.observe(y)
             else: raise RuntimeError('no ambiguous newborn')
+            shared=m
+    for variant in ('older','alternative','clear'):
+        with opened(stats) as index:
+            for y in shared.index.parse.raw: index.observe(y)
+            assert index.sources()[1]==ids
+            m=copy(shared); m.values=list(shared.values); m.index=index; f=index.parse
             i=ids[0 if variant=='alternative' else 1]; value=m.values[i]
             law=m.predict(force=i,clear=variant=='clear'); h,lit,edges,_=m.pending
             literals.append(lit.detach()); start=sum(e[3] for e in edges if e[0]==1)
             n=len(f.raw); rows=[vars(f.rows[k]) for k in ids]; y=f.raw[f.rows[i].start]; m.observe(y)
             m.predict(); later=m.pending[1]; laws.append(later.detach())
-            grad=torch.autograd.grad(later[y].log(),value,allow_unused=True)[0]
+            grad=torch.autograd.grad(later[y].log(),value,allow_unused=True,retain_graph=True)[0]
             results.append(dict(variant=variant,position=n,ids=ids,source=i,rows=rows,type_hex=bytes(f.raw[f.rows[i].start:f.rows[i].end]).hex(),activation_after=f.rows[i].end,passes=m.calls,start_mass=float(start.detach()),gradient_norm=float(grad.norm()) if grad is not None else 0))
     assert all(torch.equal(literals[0],p) for p in literals) and len(set(r['start_mass'] for r in results))==1
     delta=[float((p-laws[0]).abs().max()) for p in laws[1:]]
