@@ -32,7 +32,7 @@ class Machine:
         self.calls = 0
 
     def predict(self, force=None, clear=False):
-        assert self.pending is None
+        assert self.pending is None and not self.index.parse.ended
         f = self.index.parse
         h, lit = self.m.neural(f.raw,self.feedback)
         self.calls += 1
@@ -85,3 +85,11 @@ class Machine:
             self.values.append(self.m.write(last).tanh() if last is not None else torch.zeros_like(h))
         self.last_hidden = h
         self.pending = None
+
+    def end(self):
+        """External document-end event, never implicit at a scoring seam."""
+        if self.pending is not None:
+            raise RuntimeError('observation pending')
+        for _ in self.index.end():
+            h = self.last_hidden
+            self.values.append(self.m.write(h).tanh() if h is not None else torch.zeros_like(self.feedback))

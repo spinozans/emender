@@ -80,3 +80,14 @@ def test_exhaustive_analytical_control_gradient():
                 if decisions: ref=ref-torch.stack(decisions).log().mean()
             assert torch.allclose(loss,ref)
             assert torch.allclose(torch.autograd.grad(loss,x)[0],torch.autograd.grad(ref,x)[0],atol=1e-12)
+
+
+def test_end_publishes_open_prefill_row():
+    from types import SimpleNamespace
+    from .k15_committed_phrase_machine import Machine
+    with opened(Counter()) as ix:
+        m=Machine(SimpleNamespace(write=torch.nn.Linear(4,4)),ix,b'z'*128)
+        before=len(m.values); assert ix.parse.start<128
+        m.end()
+        assert len(m.values)==len(ix.parse.rows)==before+1 and ix.parse.start==128
+        with pytest.raises(AssertionError): m.predict()
