@@ -116,6 +116,7 @@ class Archive:
             raise OverflowError('native raw interval exceeds 8; no page')
         result = {p:[] for p in patterns}; seen=set()
         summary = re.search(r'SEARCH_BOUNDARY mode=no-cross-default structure=member-m15 patterns=(\d+) absent=\d+ refused=0 excluded_cross_doc=(\d+) matches_kept=(\d+) verified=(\d+)',out.stderr)
+        self.search_ms=1000*float(re.search(r' wall_s=([0-9.]+) law=',out.stderr)[1])
         lines = out.stdout.splitlines()
         require(summary and tuple(map(int,summary.groups())) == (len(patterns),int(summary[2]),len(lines),len(lines)+int(summary[2])), 'incomplete native result')
         for line in lines:

@@ -26,10 +26,11 @@ def test_session_causal_oracle():
                     assert [(a.doc,a.start) for a,_ in hits]==expected
                     assert all(v==(p[-1],)*8 for _,v in hits)
                 s.observe(bytes([x]),[(x,)*8]); past[-1]+=bytes([x])
-        rows=r.resolve('context',[[b'\xff',b'\xff'],[b'xyz']]); old=s.version; s.seal()
+        rows=r.resolve('context',[[b'\xff',b'\xff'],[b'xyz']]); old=s.version; working=pack(rows,s,'context'); s.seal()
+        with pytest.raises(ValueError): working.checked()
         assert old!=s.version
         with pytest.raises(ValueError): pack(rows,s,'context')
-        k,v,p,b=pack(r.resolve('context',[[b'\xff',b'\xff'],[b'xyz']]),s,'context')
+        k,v,p,b=pack(r.resolve('context',[[b'\xff',b'\xff'],[b'xyz']]),s,'context').checked()
         assert p.records==3 and p.ids[0].tolist()==[0,1,2,0,1,2] and (p.ids[1]==-1).all()
     finally: r.close()
 
@@ -43,6 +44,8 @@ def test_native_to_reference_head():
                 m.observe(b'ABA',[(1,)*8,(2,)*8,(3,)*8]); pats=[b'A',b'B']
             else: pats=m.patterns[:2]
             rows=r.resolve(name,[pats]); bank=pack(rows,m,name); banks[name]=bank
+            if name=='P100':
+                with pytest.raises(ValueError): pack(rows,r.mounts['F6'],'F6')
             if name=='F6':
                 raw=m.text.read_bytes(); expected=[]
                 for p in pats:
