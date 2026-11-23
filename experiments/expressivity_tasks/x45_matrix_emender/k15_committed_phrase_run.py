@@ -9,7 +9,7 @@ from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
 from .k15_committed_phrase import Factorizer, Index, scan_sources, targets
-from ..x43_fork_resolved.xsa_binding_live import Session
+from experiments.expressivity_tasks.x43_fork_resolved.xsa_binding_live import Session
 
 EXE = Path.home()/'sxgc/xsa/target/debug/xsa'
 
