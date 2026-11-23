@@ -16,3 +16,14 @@ def test_current_identical_and_suffix_causal():
 
 def test_restart_preserves_original_payload():
     raw=b'abQabRab'+b'x'*25+b'abR'; seed=Seed(8,b'ab',(2,5)); vals,origin=continuations(raw+b'x'*40,32,seed,True,False); assert vals[3]==ord('R') and origin[3]==35 and vals[4]==ord('a')
+
+def test_label_free_decode_and_delayed_gradient():
+    import torch
+    from .k15_handle_bank import decode_last,Recall
+    from experiments.expressivity_tasks.x45_matrix_emender.k15_bank_training import gains
+    import numpy as np
+    z=torch.zeros(1,33,256); sel=np.full((1,32),-1); assert decode_last(z,sel)[0]==1/256
+    sel[0,1]=65; assert abs(float(decode_last(z,sel)[65])-(.05+.95/256))<1e-6
+    model=Recall(6); h=torch.randn(3,6); m=torch.rand(3,5,4); m[:,0]=0; m[:,1:,3]=1; g=torch.randn(3,5); item=(h,m,g,0,0,g,0)
+    loss=(model(h,m).softmax(1)*g).sum(); loss.backward(); assert model.score[0].weight.grad.norm()>0
+    assert set(gains(item,model,4))=={'current','adaptive','fifo','fixed','reassign'}

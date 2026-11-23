@@ -45,7 +45,8 @@ def extract(net,stream,d,audit=False):
     active=inc.any(-1); g=gain.sum(-1); informative=((g[:,:,None]!=g[:,None,:])&active[:,:,None]&active[:,None,:]).any(-1).any(-1)
     witness=next((r for block in trace for r in block if r['byte']==int(y[r['t']])),None)
     baseline=float(base.sum()+(nll[:,0]-b[:,0]).sum()); row=dict(doc=d['doc'],current_nll=baseline/1024,decisions=int(informative.sum()),eligible=int(inc.any(1).sum()),disagreement=int(distinct.sum()),witness=witness,work=work,seconds=time.monotonic()-start)
-    return (hidden.cpu(),torch.tensor(meta,dtype=torch.float32),g,baseline,row['eligible']),row
+    conflict=(opt.max(1).values!=torch.where(opt<0,256,opt).min(1).values) & ((opt>=0).sum(1)>=2)
+    return (hidden.cpu(),torch.tensor(meta,dtype=torch.float32),g,baseline,row['eligible'],(gain*conflict[:,None]).sum(-1),int(conflict.sum())),row
 
 
 def main(out):

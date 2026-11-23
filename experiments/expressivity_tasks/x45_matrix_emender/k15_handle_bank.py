@@ -20,7 +20,7 @@ def continuations(raw, block, seed, restart, short):
     live = () if restart else seed.addresses
     origin = block
     pattern = seed.pattern[-1:] if short else seed.pattern
-    for lag in range(32):
+    for lag in range(min(32,len(raw)-block+1)):
         p = block + lag
         if lag and restart and raw[p-len(pattern):p] == pattern:
             live, origin = seed.addresses, p
@@ -32,9 +32,9 @@ def continuations(raw, block, seed, restart, short):
 
 
 def enumerate_bank(raw, session, short=False, audit=False, only_rank=None):
-    assert len(raw)==1024
+    assert 32<=len(raw)<=1024
     bank=[]; blocks=[]; traces=[]; features=[]; work=dict(locate=0, tail_starts=0, sealed_rows=0, misses=0, hits=0)
-    for s in range(32,1025,32):
+    for s in range(32,len(raw)+1,32):
         assert session.rpc('append '+raw[s-32:s].hex())['visible']==s
         if s==1024: break
         current=None
@@ -46,9 +46,13 @@ def enumerate_bank(raw, session, short=False, audit=False, only_rank=None):
             if hits:
                 current=Seed(s,pat,tuple(i+depth for i in hits)); work['hits']+=len(hits); break
         base=continuations(raw,s,current,False,False)[0]; options=[base]; desc=[[0.,0.,0.,0.]]; log=[]
+        if callable(only_rank):
+            metadata=[[0.,0.,0.,0.]]+ [[(s-seed.stop)/1024,len(seed.pattern)/8,len(seed.addresses)/s,1.] for seed in bank]+[[0.]*4]*(4-len(bank))
+            selected=only_rank(s,metadata)
+        else: selected=only_rank
         for rank in range(4):
             seed=bank[rank] if rank<len(bank) else None
-            alt, origins=continuations(raw,s,seed if only_rank in (None,rank+1) else None,True,short)
+            alt, origins=continuations(raw,s,seed if selected in (None,rank+1) else None,True,short)
             options.append(np.where(base>=0,base,alt)); desc.append([(s-seed.stop)/1024,len(seed.pattern)/8,len(seed.addresses)/s,1.] if seed else [0.]*4)
             if seed:
                 for lag in np.flatnonzero((base<0)&(alt>=0)):
@@ -74,3 +78,27 @@ class Recall(nn.Module):
         score=self.score(torch.cat((hidden[:,None,:].expand(-1,5,-1),meta),-1)).squeeze(-1)
         mask=meta[:,:,3]==0; mask[:,0]=False
         return score.masked_fill(mask,-1e9)
+
+class DecodePort(nn.Module):
+    def __init__(self,controller=None):
+        super().__init__(); self.controller=controller
+
+    def forward(self,mixer,hidden,ids,session,forced=None,audit=False):
+        picks=[]
+        def select(stop,metadata):
+            if self.controller is None: rank=0
+            else:
+                with torch.autocast('cuda',enabled=False):
+                    rank=int(self.controller(hidden[:,stop-1].float(),torch.tensor(metadata,device=ids.device)[None]).argmax())
+            picks.append(rank); return rank
+        opts,_,_,work=enumerate_bank(bytes(ids[0].tolist()),session,only_rank=select)
+        return hidden.new_zeros(1,ids.shape[1],mixer.value_dim).float(),opts[np.arange(len(picks)),picks],work,picks
+
+
+def decode_last(logits,selected):
+    pos=logits.shape[1]-1; index=pos-31; dist=logits[0,-1].float().softmax(-1)
+    if 0<=index<selected.size:
+        byte=selected.flatten()[index]
+        if byte>=0:
+            dist=dist*.95; dist[int(byte)]+=.05
+    return dist
