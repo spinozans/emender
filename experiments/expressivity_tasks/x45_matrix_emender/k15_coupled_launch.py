@@ -30,7 +30,10 @@ def stage_restart(out, previous, expected):
 
 if __name__ == '__main__':
     module='k15_coupled_training'; seconds='1200'; opts=sys.argv[2:]; out=Path(sys.argv[1]).resolve()
-    if opts==['diagnostic']:
+    if opts[:1]==['relation']:
+        module='k15_relation_training'; opts=opts[1:]
+        if opts and not (len(opts)==3 and opts[0]=='restart'): raise ValueError('invalid relation restart')
+    elif opts==['diagnostic']:
         module='k15_coupled_diagnostic'; seconds='600'
     elif opts and not (len(opts)==3 and opts[0]=='restart'): raise ValueError('expected [diagnostic | restart PREVIOUS_DIR CHECKPOINT_SHA]')
     out.mkdir(exist_ok=False,parents=True)
