@@ -42,17 +42,21 @@ FD_NAME = "t10-private"
 CAPTURE_LIMIT = 12 << 20
 
 
-class WirePages(Pages):
-    def __init__(self, *, pinned_fds=None):
+class WireMeter:
+    """Meter the same IPC and reap for either checked workspace opener."""
+
+    def __init__(self, **binding):
         self.wire = {k: Counter() for k in ("S", "R")}
         self.peak = 0
-        super().__init__(pinned_fds=pinned_fds)
+        super().__init__(**binding)
 
     def rpc(self, op, n, payload, size):
         tm = clock()
         result = super().rpc(op, n, payload, size)
         c = self.wire[op.decode("ascii")]
-        c.update(frames=1, items=n, send_bytes=5 + len(payload), recv_bytes=len(result), wall_ns=clock() - tm)
+        c.update(
+            frames=1, items=n, send_bytes=5 + len(payload), recv_bytes=len(result), wall_ns=clock() - tm
+        )
         return result
 
     def close(self):
@@ -75,6 +79,10 @@ class WirePages(Pages):
             mount=self.desc.version,
             bytes=16 + sum(v["send_bytes"] + v["recv_bytes"] for v in self.wire.values()),
         )
+
+
+class WirePages(WireMeter, Pages):
+    pass
 
 
 def oracle(root):
@@ -249,7 +257,8 @@ def main(root):
     ref = setup(root, gate_count=GATES)
     require(time() + 485 < 1795531800 and not (root / "driver.json").exists(), "no time or reused run")
     dump(
-        root / "driver.json", dict(pid=os.getpid(), ref=ref, start_epoch_ns=time_ns(), order=ORDER, card_s=0)
+        root / "driver.json",
+        dict(pid=os.getpid(), ref=ref, start_epoch_ns=time_ns(), order=ORDER, card_s=0),
     )
     oracle(root)
     base = {}

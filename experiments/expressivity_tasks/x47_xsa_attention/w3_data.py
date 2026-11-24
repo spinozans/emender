@@ -66,8 +66,16 @@ def getwindow(file,d):
 
 class Pages:
     def __init__(self, *, pinned_fds=None):
+        start = time.perf_counter_ns()
         self.exe_sha=sha(EXE); require((OUT/'binary.sha').read_text().split()[0]==self.exe_sha,'native build mismatch')
         self.desc=ArchiveDescriptor('P100',json.loads((HERE/'b1_mounts.json').read_text())['P100'],NVME)
+        self.attest_ns = time.perf_counter_ns() - start
+        self._start_workspace(pinned_fds)
+
+    def _start_workspace(self, pinned_fds):
+        # Both openers reach the same real native launch and protocol check. A retained
+        # descriptor never substitutes an old PID, header, root, or response pipe.
+        start = time.perf_counter_ns()
         exe, index = EXE, self.desc.index
         inherited = ()
         if pinned_fds is not None:
@@ -78,6 +86,7 @@ class Pages:
         try:
             head=self.recv(16); require(head[:8]==b'W3BP0001','m20 protocol')
             self.root,self.nodes=struct.unpack('<II',head[8:]); require(0<self.root<=self.nodes==21707038,'wrong tree')
+            self.workspace_ns = time.perf_counter_ns() - start
         except BaseException:
             self.close(); raise
 

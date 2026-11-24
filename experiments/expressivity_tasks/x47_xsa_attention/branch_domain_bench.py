@@ -38,7 +38,7 @@ GATES = 137
 ORDER = ("fresh-A", "resident-A", "resident-B", "fresh-B")
 
 
-class WavePages(WirePages):
+class WaveTap:
     def begin(self):
         require(getattr(self, "_tap", None) is None, "overlapping wire tap")
         self._tap = sha256()
@@ -58,6 +58,10 @@ class WavePages(WirePages):
         return dict(sha=sig, **(self.wire["R"] - self._before))
 
 
+class WavePages(WaveTap, WirePages):
+    pass
+
+
 class Meter:
     def __init__(self, man):
         self.man = man
@@ -69,11 +73,21 @@ class Meter:
         self.pages = WavePages(pinned_fds=pinned_fds)
         return self.pages
 
+    def domain(self, count):
+        return p100_domain(self.man, scope="whole", max_grants=count, pages_type=self.factory)
+
+    @contextmanager
+    def schedule(self, label):
+        yield [range(4)] if label.startswith("resident") else [[i] for i in range(4)]
+
+    def extra_cell(self):
+        return {}
+
     @contextmanager
     def open(self, count):
         start = clock()
         try:
-            with p100_domain(self.man, scope="whole", max_grants=count, pages_type=self.factory) as pair:
+            with self.domain(count) as pair:
                 ready = clock()
                 yield pair
                 end = clock()
@@ -220,7 +234,10 @@ def prefix_wave(wno, desc, bank, inputs):
                 ds = runner(ss, h[:, t], base[:, t], mode="sample", generator=rng)
                 for j, (s, d, ev) in enumerate(zip(ss, ds, events([ds], names), strict=True)):
                     require(
-                        s.id == d.session_id and s.visible == d.visible and s.pending and d.mode == "sample",
+                        s.id == d.session_id
+                        and s.visible == d.visible
+                        and s.pending
+                        and d.mode == "sample",
                         "not an actual sampled decision",
                     )
                     hashes.score(j, s, d.log_probs, d.log_policy)
@@ -289,8 +306,8 @@ def prefix_wave(wno, desc, bank, inputs):
 
 
 @torch.no_grad()
-def worker(root, label):
-    ref = setup(root, gate_count=GATES)
+def worker(root, label, *, gates=GATES, meter_type=Meter):
+    ref = setup(root, gate_count=gates)
     start = time_ns()
     tic = clock()
     run = root / label
@@ -299,7 +316,7 @@ def worker(root, label):
         "unbound/reused worker",
     )
     inputs, man, identity = prepare()
-    meter = Meter(man)
+    meter = meter_type(man)
     num = 0
 
     def group(waves):
@@ -333,8 +350,9 @@ def worker(root, label):
     cpu0 = process_usage([])[0]
     child0 = children_cpu()
     begin = clock()
-    for group_indices in [range(4)] if label.startswith("resident") else [[i] for i in range(4)]:
-        group(group_indices)
+    with meter.schedule(label) as groups:
+        for group_indices in groups:
+            group(group_indices)
     wall = clock() - begin
     cpu1 = process_usage([])[0]
     child1 = children_cpu()
@@ -355,6 +373,7 @@ def worker(root, label):
             parent=os.getppid(),
             identity=identity,
             opens=meter.opens,
+            **meter.extra_cell(),
             wall_ns=wall,
             lifecycle_ns=clock() - tic,
             start_epoch_ns=start,
@@ -385,21 +404,24 @@ def signature(w):
     )
 
 
-def main(root):
+def main(root, *, gates=GATES, order=ORDER, module=__spec__.name, compare_to=None):
     tic = clock()
-    ref = setup(root, gate_count=GATES)
+    ref = setup(root, gate_count=gates)
     require(time() + 365 < 1795531800 and not (root / "driver.json").exists(), "out of time or reused run")
     dump(
-        root / "driver.json", dict(pid=os.getpid(), ref=ref, order=ORDER, card_s=0, start_epoch_ns=time_ns())
+        root / "driver.json",
+        dict(pid=os.getpid(), ref=ref, order=order, card_s=0, start_epoch_ns=time_ns()),
     )
-    baseline = None
-    for label in ORDER:
+    baseline = (
+        None if compare_to is None else [signature(load(compare_to / f"wave{i}.json")) for i in range(4)]
+    )
+    for label in order:
         run = root / label
         run.mkdir()
         t = clock()
         with (run / "console").open("xb") as log:
             p = subprocess.run(
-                [sys.executable, "-m", __spec__.name, str(root), "--cell", label],
+                [sys.executable, "-m", module, str(root), "--cell", label],
                 stdin=subprocess.DEVNULL,
                 stdout=log,
                 stderr=subprocess.STDOUT,

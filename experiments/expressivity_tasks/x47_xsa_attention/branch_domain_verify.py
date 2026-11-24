@@ -13,7 +13,8 @@ ROOT = HERE / "receipts/memory-program-s15"
 ORDER = ("fresh-A", "resident-A", "resident-B", "fresh-B")
 
 
-def audit(root=ROOT):
+def read_panel(root, *, order, gates, resident_labels, compare_to=None):
+    """Audit identical S15 wave work, independent of the registered outer lifetime contrast."""
     ref = (root / "gated-ref").read_text().strip()
     dr = load(root / "driver.json")
     end = load(root / "complete.json")
@@ -26,13 +27,13 @@ def audit(root=ROOT):
         prev["cumulative_x47_upper"] == 1386
         and prev["remaining_s"] == 414
         and dr["ref"] == ref
-        and tuple(dr["order"]) == ORDER
+        and tuple(dr["order"]) == order
         and dr["pid"] == end["pid"]
         and end["elapsed_ns"] <= 360e9
         and dr["card_s"] == end["card_s"] == end["updates"] == end["training_targets"] == 0
         and end["frontiers"] == 4096
         and end["unique_frontiers"] == 1024
-        and "137 passed" in (root / "qualification.txt").read_text().splitlines()[-1],
+        and f" {gates} passed in " in (root / "qualification.txt").read_text().splitlines()[-1],
         "unbound profile/budget",
     )
     expected = dict(
@@ -49,14 +50,25 @@ def audit(root=ROOT):
         split="train",
     )
     stamps = [dr["start_epoch_ns"]]
-    base = {}
+
+    def signature(w):
+        return dict(
+            documents=w["documents"],
+            logical=w["logical"],
+            grant=w["grant"],
+            wire={k: v for k, v in w["wire"].items() if k != "wall_ns"},
+        )
+
+    base = (
+        {} if compare_to is None else {j: signature(load(compare_to / f"wave{j}.json")) for j in range(4)}
+    )
     metrics = {}
     used = {dr["pid"]}
-    for label in ORDER:
+    for label in order:
         path = root / label
         cell = load(path / "cell.json")
         ex = load(path / "exit.json")
-        resident = label.startswith("resident")
+        resident = label in resident_labels
         require(
             cell["name"] == label
             and cell["ref"] == ref
@@ -134,7 +146,9 @@ def audit(root=ROOT):
                 "missing wave evidence",
             )
             for (private_pid, rc), hwm in zip(w["actor_exits"], w["actor_peak_kib"], strict=True):
-                require(private_pid not in used and rc == 0 and hwm > 0, "unreaped/shared private wave actor")
+                require(
+                    private_pid not in used and rc == 0 and hwm > 0, "unreaped/shared private wave actor"
+                )
                 used.add(private_pid)
             if sampled:
                 require(
@@ -154,9 +168,7 @@ def audit(root=ROOT):
                     and w["append_ns"] == 0,
                     "direct request mismatch",
                 )
-            sig = dict(
-                documents=ds, logical=l, grant=w["grant"], wire={k: v for k, v in z.items() if k != "wall_ns"}
-            )
+            sig = signature(w)
             require(base.setdefault(j, sig) == sig, "different full score, logical work, or actual R frame")
             waves.append(
                 dict(
@@ -199,8 +211,12 @@ def audit(root=ROOT):
     stamps.append(end["end_epoch_ns"])
     require(stamps == sorted(stamps), "workers overlapped or clock drift")
 
+    return ref, end, metrics
+
+
+def price(metrics, candidate):
     def ratio(k, reduce):
-        return reduce(v[k] for l, v in metrics.items() if l.startswith("resident")) / reduce(
+        return reduce(v[k] for l, v in metrics.items() if l.startswith(candidate)) / reduce(
             v[k] for l, v in metrics.items() if l.startswith("fresh")
         )
 
@@ -215,6 +231,14 @@ def audit(root=ROOT):
         and ratios["open"] <= 0.60
         and max(ratios["main_peak"], ratios["m20_peak"]) <= 1.20
     )
+    return ratios, ok
+
+
+def audit(root=ROOT):
+    ref, end, metrics = read_panel(
+        root, order=ORDER, gates=137, resident_labels=("resident-A", "resident-B")
+    )
+    ratios, ok = price(metrics, "resident")
     return dict(
         ref=ref,
         card_s=0,

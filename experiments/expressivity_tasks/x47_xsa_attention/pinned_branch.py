@@ -57,6 +57,23 @@ class FilePins:
         self._stack.close()
 
 
+def whole_p100(manifest, scope):
+    if scope != "whole":
+        raise PermissionError("partial P100 mount unavailable")
+    conf = json.loads((HERE / "b1_mounts.json").read_text())["P100"]
+    version = "span8-v1:" + sha256(json.dumps(conf, sort_keys=True).encode()).hexdigest()
+    require((manifest["mount"], manifest["exe_sha"]) == (version, BINARY), "unbound P100 manifest")
+    return conf, version
+
+
+def check_worker(pins, p):
+    require(
+        p.proc.poll() is None
+        and os.path.samestat(os.fstat(pins.fd(0)), os.stat(f"/proc/{p.proc.pid}/exe")),
+        "wrong or dead pinned worker",
+    )
+
+
 @contextmanager
 def p100_domain(manifest, *, scope, max_grants, pages_type=Pages):
     """Domain owner also gets the verified descriptor for opening *separate* positional readers.
@@ -64,17 +81,16 @@ def p100_domain(manifest, *, scope, max_grants, pages_type=Pages):
     A predictor only sees domain.borrow(...). The owner must close any separate fd/worker and
     all private sessions before returning a grant. No model-dependent encoded values here.
     """
-    if scope != "whole":
-        raise PermissionError("partial P100 mount unavailable")
-    conf = json.loads((HERE / "b1_mounts.json").read_text())["P100"]
-    version = "span8-v1:" + sha256(json.dumps(conf, sort_keys=True).encode()).hexdigest()
-    require((manifest["mount"], manifest["exe_sha"]) == (version, BINARY), "unbound P100 manifest")
+    conf, version = whole_p100(manifest, scope)
     opened = []
 
     @contextmanager
     def transport():
         paths = [EXE, *(ROOT / r["path"] for r in conf["files"])]
-        with closing(FilePins(paths)) as pins, closing(pages_type(pinned_fds=(pins.fd(0), pins.fd(1)))) as p:
+        with (
+            closing(FilePins(paths)) as pins,
+            closing(pages_type(pinned_fds=(pins.fd(0), pins.fd(1)))) as p,
+        ):
             require(
                 p.exe_sha == BINARY and p.desc.version == version and p.desc.name == "P100",
                 "wrong native mount",
@@ -83,11 +99,7 @@ def p100_domain(manifest, *, scope, max_grants, pages_type=Pages):
 
             def verify():
                 pins.check()
-                require(
-                    p.proc.poll() is None
-                    and os.path.samestat(os.fstat(pins.fd(0)), os.stat(f"/proc/{p.proc.pid}/exe")),
-                    "wrong or dead pinned worker",
-                )
+                check_worker(pins, p)
 
             opened.append(p.desc)
             try:

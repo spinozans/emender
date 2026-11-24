@@ -49,7 +49,9 @@ class BranchGrant(_Identity):
     def _expire(self):
         b = self._bank
         if b is not None:
-            self.final = dict(rows=b.pages_fetched, batches=b.page_batches, cached_before_clear=len(b.cache))
+            self.final = dict(
+                rows=b.pages_fetched, batches=b.page_batches, cached_before_clear=len(b.cache)
+            )
             b.cache.clear()
         self._owner = self._bank = None
 
@@ -74,6 +76,10 @@ class BranchDomain(_Identity):
             self._pages, self._validate = stack.enter_context(open_verified())
             self._validate()
             self._resources = stack.pop_all()
+
+    @property
+    def idle(self):
+        return not self.closed and self._active is None
 
     def _owner(self):
         if (os.getpid(), get_ident()) != self._who:
@@ -125,6 +131,11 @@ class BranchDomain(_Identity):
         self._pages = self._validate = None
         self._resources.close()
 
+    def abort(self):
+        """Owner gives up an uncertain domain; invalidate even an outstanding cached grant."""
+        self._owner()
+        self._shutdown()
+
     def close(self):
         self._owner()
         if self._active is not None:
@@ -140,8 +151,9 @@ class BranchDomain(_Identity):
         return self
 
     def __exit__(self, typ, exc, tb):
-        if typ is None:
-            self.close()
-        else:
-            self._owner()
+        self._owner()
+        try:
+            if typ is None:
+                self.close()
+        finally:
             self._shutdown()
