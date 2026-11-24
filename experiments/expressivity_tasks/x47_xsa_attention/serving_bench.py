@@ -20,7 +20,7 @@ import numpy as np
 import torch
 from ndm.memory_program import Limits, MaterializedBranches, PackedMemoryPolicy, Unavailable
 from ndm.memory_program.packed import PackedRoundPlanner
-from ndm.memory_program.serving import serve_ready, StreamUniforms
+from ndm.memory_program.serving import serve_ready, StreamUniforms, place_inputs
 from .memory_program_profile import mount_batch, training_data
 from .packed_program_profile import BindingNames, digest_rows
 from .serving_check import check_device
@@ -206,6 +206,8 @@ def measure(
     total = 0
     host_ns = 0
     host_batches = 0
+    policy_dev = model.embed.weight.device
+    transfer = Counter(copies=0, bytes=0, blocking_ns=0)
 
     def progress(phase):
         dump(
@@ -250,7 +252,7 @@ def measure(
             stack.callback(host.clear)
         host_tokens = 0
         names = BindingNames(sessions)
-        rng = StreamUniforms(sessions, row_ids, length, ROUTE_SEED, "cuda") if mode == "sample" else None
+        rng = StreamUniforms(sessions, row_ids, length, ROUTE_SEED, policy_dev) if mode == "sample" else None
 
         def inputs(ids):
             nonlocal host_ns, host_batches, host_tokens
@@ -262,6 +264,13 @@ def measure(
                 out = host.inputs(ids)
             host_ns += clock() - a
             host_batches += 1
+            if not is_direct and out[0].device != policy_dev:
+                t0 = clock()
+                size = sum(t.numel() * t.element_size() for t in out)
+                out = place_inputs(*out, width=model.host.in_features, device=policy_dev)
+                transfer["blocking_ns"] += clock() - t0
+                transfer["copies"] += 1
+                transfer["bytes"] += size
             return out
 
         def acknowledge(ids, lp, ds=None):
@@ -396,6 +405,9 @@ def measure(
             peak_reserved=reserved,
             backbone_submit_ns=host_ns,
             backbone_batches=host_batches,
+            policy_device=str(policy_dev),
+            host_device=str(net.embed.weight.device),
+            transfer=transfer,
             host=host.report() if host is not None else dict(encoded_tokens=host_tokens, tensor_bytes=0),
             generated_sha=[hashlib.sha256(l.data[prefix:]).hexdigest() for l in lives],
             event_sha=action,

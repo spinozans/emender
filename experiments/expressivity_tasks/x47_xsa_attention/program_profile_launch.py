@@ -14,35 +14,21 @@ def main():
     parser.add_argument("action", choices=["launch", "watch"])
     parser.add_argument("attempt", type=int)
     kinds = parser.add_mutually_exclusive_group()
-    kinds.add_argument("--packed", action="store_true", help="P2 packed training path")
-    kinds.add_argument("--serving", action="store_true", help="S1 Triton serving path")
-    kinds.add_argument("--cohort", action="store_true", help="S2 compute-cohort serving")
-    kinds.add_argument("--cache", action="store_true", help="S3 incremental byte host")
-    kinds.add_argument("--large", action="store_true", help="S4 retained 150M GDN2 host")
-    kinds.add_argument("--graph", action="store_true", help="S5 static retained host step")
-    kinds.add_argument("--resident", action="store_true", help="S6 bounded resident host churn")
-    kinds.add_argument("--wide", action="store_true", help="S7 function-preserving wide shape test")
+    profiles = {
+        "packed": ("p2", None),
+        "serving": ("s1", 17280),
+        "cohort": ("s2", 13056),
+        "cache": ("s3", 13056),
+        "large": ("s4", 8704),
+        "graph": ("s5", 8704),
+        "resident": ("s6", 2968),
+        "wide": ("s7", 8704),
+        "placement": ("s8", 6528),
+    }
+    for name in profiles:
+        kinds.add_argument("--" + name, action="store_const", const=name, dest="profile")
     args = parser.parse_args()
-    kind = next(
-        (
-            k
-            for flag, k in (
-                (args.wide, "s7"),
-                (args.resident, "s6"),
-                (args.graph, "s5"),
-                (args.large, "s4"),
-                (args.cache, "s3"),
-                (args.cohort, "s2"),
-                (args.serving, "s1"),
-                (args.packed, "p2"),
-            )
-            if flag
-        ),
-        "p1",
-    )
-    expected = {"s1": 17280, "s2": 13056, "s3": 13056, "s4": 8704, "s5": 8704, "s6": 2968, "s7": 8704}.get(
-        kind
-    )
+    kind, expected = profiles.get(args.profile, ("p1", None))
     folder = Path(f"output/memory-program-{kind}") / f"attempt{args.attempt}"
     if args.action == "launch":
         folder.mkdir(exist_ok=False)
@@ -87,7 +73,7 @@ def main():
                 with (folder / "survival.jsonl").open("a") as out:
                     out.write(json.dumps(obs) + "\n")
                 if (
-                    args.packed
+                    kind == "p2"
                     and prog.get("cell") == "packed-b32"
                     and prog["phase"] == "updated"
                     and prog["targets_scored"] == 4096

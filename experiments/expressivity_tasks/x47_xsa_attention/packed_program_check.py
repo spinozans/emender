@@ -26,7 +26,7 @@ class Errors:
 
     def __call__(self, name, a, b, *, grad=False):
         a = a.detach()
-        b = b.detach()
+        b = b.detach().to(a.device)
         if a.shape != b.shape:
             raise ValueError(f"{name}: shape drift")
         if not a.numel():
@@ -86,7 +86,7 @@ def gradients(check, a, b):
             check("parameter_grad", x.grad, y.grad, grad=True)
 
 
-def exercise(device, candidate=Audited):
+def exercise(device, candidate=Audited, *, candidate_device=None):
     torch.manual_seed(7421)
     a = Scalar(6, dim=16, heads=2, buckets=96)
     with torch.no_grad():
@@ -96,9 +96,9 @@ def exercise(device, candidate=Audited):
     b = candidate(6, dim=16, heads=2, buckets=96)
     b.load_state_dict(a.state_dict())
     a.to(device)
-    b.to(device)
-    h = torch.randn(2, 3, 6).to(device)
-    logits = torch.randn(2, 3, 256).to(device)
+    b.to(candidate_device or device)
+    h = torch.randn(2, 3, 6)
+    base = torch.randn(2, 3, 256)
     key = Span("atlas", "v1", 7, 10, 14)
     key2 = Span("atlas", "v2", 7, 10, 14)
 
@@ -122,7 +122,8 @@ def exercise(device, candidate=Audited):
         ss = [Session(rr, Limits(steps=8, columns=16), session_id=f"fixture{i}") for i in range(3)]
         for s, k in zip(ss, (b"aba", b"a!", b"ca")):
             s.observe(k)
-        H = h.clone().requires_grad_()
+        H = h.to(m.embed.weight.device).clone().requires_grad_()
+        logits = base.to(m.embed.weight.device)
         m.terms = defaultdict(list)
         run = m.batch_runner() if hasattr(m, "batch_runner") else m
         init = [I("SLICE", (0, 1)), I("LOOKUP", (0, 0, 0)), I("SAVE", (1, 2)), I("EMIT", (-1, -1))]

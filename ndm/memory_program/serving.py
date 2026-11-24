@@ -19,6 +19,26 @@ from .machine import Decision, Event, Views
 from .runtime import Frame, Refused, Unavailable
 
 
+def place_inputs(hidden, base, *, width, device):
+    """Bind one causal host packet to a controller. No candidate/row payload crosses this seam."""
+    dev = torch.device(device)
+    if (
+        hidden.ndim != 2
+        or len(hidden) == 0
+        or hidden.shape[1] != width
+        or base.shape != (len(hidden), 256)
+        or hidden.device != base.device
+        or hidden.dtype != torch.float32
+        or base.dtype != torch.float32
+    ):
+        raise ValueError("invalid FP32 host packet")
+    if hidden.device == dev:
+        return hidden, base
+    if hidden.device.type != "cuda" or dev.type != "cpu":
+        raise ValueError("unsupported controller placement")
+    return torch.cat((hidden, base), 1).to(dev).split((width, 256), 1)
+
+
 class StreamUniforms:
     """Action-independent random numbers, not instructions. Stable under regrouping and parking."""
 
