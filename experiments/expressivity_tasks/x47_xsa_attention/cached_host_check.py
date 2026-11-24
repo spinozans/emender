@@ -30,7 +30,9 @@ def check_cache(net):
                 ("byte_logp", out[1][j], z[0]),
                 ("full_control", p, z),
             ]:
-                torch.testing.assert_close(x, y, atol=5e-5, rtol=2e-5)
+                torch.testing.assert_close(
+                    x, y, atol=5e-5, rtol=2e-5, msg=lambda msg: f"{key} stream={i} visible={len(w)}: {msg}"
+                )
                 err[key] = max(err[key], (x - y).abs().max().item())
                 checks[key] += 1
 

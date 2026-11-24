@@ -199,6 +199,8 @@ class AbsoluteKV:
             or any(p.dtype != torch.float32 or p.device != self.device for p in net.parameters())
             or any(
                 not layer.norm_first
+                or layer.activation_relu_or_gelu not in (1, 2)
+                or layer.linear1.bias is None
                 or not layer.self_attn.batch_first
                 or not layer.self_attn._qkv_same_embed_dim
                 or layer.self_attn.num_heads != self.heads
@@ -246,6 +248,16 @@ class AbsoluteKV:
                 is_causal=prompt,
             )
             x = x + att.out_proj(y.transpose(1, 2).reshape(b, t, self.width))
-            x = x + layer.linear2(layer.activation(layer.linear1(layer.norm2(x))))
+            # Match TransformerEncoderLayer's fused eval FFN primitive (including
+            # the device-specific GELU rounding). Splitting bias/GELU into a
+            # separate eager op is not the stock CUDA eval path.
+            ff = layer.linear1
+            hidden = torch.ops.aten._addmm_activation(
+                ff.bias,
+                layer.norm2(x).reshape(b * t, self.width),
+                ff.weight.T,
+                use_gelu=layer.activation_relu_or_gelu == 2,
+            ).view(b, t, -1)
+            x = x + layer.linear2(hidden)
         h = net.norm(x[:, -1])
         return h, net.head(h).float().log_softmax(-1)
