@@ -22,8 +22,8 @@ def validate_buckets(capacity, widths, private_budget):
 
 
 class _Buckets(RecurrentHost):
-    def __init__(self, net, widths, *, chunk_prefill=False):
-        super().__init__(net, chunk_prefill=chunk_prefill)
+    def __init__(self, net, widths, *, chunk_prefill=False, segmented_prefill=False):
+        super().__init__(net, chunk_prefill=chunk_prefill, segmented_prefill=segmented_prefill)
         self.buckets = {b: StepGraph(net) for b in widths}
         self.ready = False
         self.work = Counter()
@@ -86,9 +86,20 @@ class ResidentArena(PreparedArena):
     nor includes model weights, CUDA contexts, native processes, or allocator fragmentation.
     """
 
-    def __init__(self, net, capacity, context, widths, *, byte_budget, private_budget, chunk_prefill=False):
+    def __init__(
+        self,
+        net,
+        capacity,
+        context,
+        widths,
+        *,
+        byte_budget,
+        private_budget,
+        chunk_prefill=False,
+        segmented_prefill=False,
+    ):
         widths = validate_buckets(capacity, widths, private_budget)
-        backend = _Buckets(net, widths, chunk_prefill=chunk_prefill)
+        backend = _Buckets(net, widths, chunk_prefill=chunk_prefill, segmented_prefill=segmented_prefill)
         super().__init__(backend, capacity, context, byte_budget, reserve=max(widths))
         backend.build(self, private_budget)
 

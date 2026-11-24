@@ -104,6 +104,38 @@ def test_long_host_is_explicit_mode_and_frontier_not_kernel_step_length():
         assert all(not t.any() for t in a.slots.values())
 
 
+@torch.no_grad()
+def test_segmented_prompt_preserves_full_state_on_ragged_reorder_and_reuse():
+    n = net()
+    a = CachedByteHost(RecurrentHost(n, segmented_prefill=True), 2, 160, 1 << 20)
+    b = CachedByteHost(RecurrentHost(n, segmented_prefill=True), 2, 160, 1 << 20)
+    hs = [a.admit(str(i)) for i in range(2)]
+    ref = [b.admit(str(i)) for i in range(2)]
+    ws = [bytes(range(65)), bytes(range(159))]
+    a.prefill(hs, ws)
+    b.prefill(ref, [w[:1] for w in ws])
+    assert a.backend.prefill_work == {"calls": 5, "tokens": 224}
+    for j in range(1, 159):
+        ix = [i for i, w in enumerate(ws) if j < len(w)]
+        b.advance([ref[i] for i in ix], [j] * len(ix), [ws[i][j] for i in ix])
+    for k, t in a.slots.items():
+        torch.testing.assert_close(t, b.slots[k])
+    a.advance(hs[::-1], [159, 65], [255, 0])
+    b.advance(ref[::-1], [159, 65], [255, 0])
+    with pytest.raises(ValueError):
+        a.advance([hs[1]], [160], [0])
+    old = hs[0]
+    a.release([old])
+    new = a.admit("new")
+    a.prefill([new], [b"x" * 130])
+    with pytest.raises(ValueError):
+        a.read([old], [66])
+    for k, t in a.slots.items():
+        torch.testing.assert_close(t[hs[1].slot], b.slots[k][ref[1].slot])
+    a.clear()
+    assert a.empty and all(not t.any() for t in a.slots.values())
+
+
 def test_layer_exchange_rejects_wrong_layer_dtype_and_missing_conv_state():
     a = make(net(), 2)
     idx = torch.tensor([1])

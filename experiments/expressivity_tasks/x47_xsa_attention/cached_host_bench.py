@@ -20,6 +20,9 @@ class HostDriver:
         self.bound = [arena.admit(s.id) for s in sessions]
         self.at = [0] * len(sessions)
 
+    def prefill(self, handles, words):
+        return self.arena.prefill(handles, words)
+
     def inputs(self, ids):
         if len(set(ids)) != len(ids) or not ids:
             raise ValueError("invalid host batch")
@@ -43,7 +46,7 @@ class HostDriver:
             handles = [self.bound[i] for i in ii]
             old = [self.at[i] for i in ii]
             if tag == "prefill":
-                out = self.arena.prefill(handles, [bytes(self.lives[i].data) for i in ii])
+                out = self.prefill(handles, [bytes(self.lives[i].data) for i in ii])
             elif tag == "read":
                 out = self.arena.read(handles, old)
             else:

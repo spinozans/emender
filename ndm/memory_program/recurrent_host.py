@@ -66,10 +66,17 @@ class RecurrentHost:
 
     max_context = 64
 
-    def __init__(self, net, *, chunk_prefill=False):
-        if type(chunk_prefill) is not bool:
-            raise ValueError("expected an explicit chunk prefill flag")
-        self.max_context = 2048 if chunk_prefill else 64
+    def __init__(self, net, *, chunk_prefill=False, segmented_prefill=False):
+        if (
+            type(chunk_prefill) is not bool
+            or type(segmented_prefill) is not bool
+            or chunk_prefill
+            and segmented_prefill
+        ):
+            raise ValueError("select at most one explicit long prefill method")
+        self.max_context = 2048 if chunk_prefill or segmented_prefill else 64
+        self.segmented_prefill = segmented_prefill
+        self.prefill_work = Counter()
         self.net = net
         self.device = net.embed.weight.device
         self.width = net.embed.embedding_dim
@@ -105,6 +112,17 @@ class RecurrentHost:
     def encode(self, arena, slots, old, ids, prompt):
         if torch.is_autocast_enabled(self.device.type):
             raise ValueError("FP32 recurrent cache required")
+        if prompt and self.segmented_prefill:
+            # old is validated by the session owner. Intermediate states stay in this
+            # admission's slots. A later piece is continuation, not a fresh prompt.
+            for i, part in enumerate(ids.split(64, dim=1)):
+                result = self._piece(arena, slots, part, i == 0)
+                self.prefill_work["calls"] += 1
+                self.prefill_work["tokens"] += part.numel()
+            return result
+        return self._piece(arena, slots, ids, prompt)
+
+    def _piece(self, arena, slots, ids, prompt):
         x = self.net.embed(ids)
         for j, block in enumerate(self.net.blocks):
             exchange = LayerExchange(j, slots, arena, prompt, ids.shape[1], self.stats)

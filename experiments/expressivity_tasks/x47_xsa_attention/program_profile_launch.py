@@ -26,6 +26,7 @@ def main():
         "placement": ("s8", 6528),
         "vjp": ("t1", 9216),
         "long-prefill": ("s9", 1632),
+        "segments": ("s10", 1632),
     }
     for name in profiles:
         kinds.add_argument("--" + name, action="store_const", const=name, dest="profile")

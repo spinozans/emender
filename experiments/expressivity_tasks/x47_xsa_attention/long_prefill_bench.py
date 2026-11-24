@@ -163,7 +163,7 @@ class Full:
 
 
 @torch.no_grad()
-def main(run):
+def prepare_long(run):
     net, eager, fused, selected, short, man = prepare_large(run)
     require(digest(EXTERNAL / "lit_gpt/gdn2_ops/chunk_gdn2.py") == CHUNK_SHA, "wrong long chunk kernel")
     cpu = copy.deepcopy(eager).cpu()
@@ -182,6 +182,12 @@ def main(run):
     )
     meta["generation_base"]["max_context"] = 2048
     dump(run / "identity.json", meta)
+    return net, eager, cpu, selected, ws, man
+
+
+@torch.no_grad()
+def main(run):
+    net, eager, cpu, selected, ws, man = prepare_long(run)
     check(run, net, ws)
     total = 0
     t0 = clock()
