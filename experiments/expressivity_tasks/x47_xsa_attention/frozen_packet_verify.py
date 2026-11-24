@@ -20,6 +20,63 @@ def audit(root=ROOT, packets=None):
     require(prev == 1213, "prior charge")
     aa, good = ledger(root, 8192, work_key="total_targets", actor_key="trainer_pid")
     cost = sum(a["upper"] for a in aa)
+    # A failed prefix oracle is a terminal disposition, never successful packet/update parity.
+    if not good:
+        require(len(aa) == 1 and aa[0]["rc"] == 1 and 0 < cost <= 145, "unclassified producer failure")
+        r = root / aa[0]["attempt"]
+        ref = (root / "gated-ref").read_text().strip()
+        i = load(r / "identity.json")
+        q = (root / "qualification.txt").read_text().splitlines()[-1]
+        pre = load(r / "retained-prefix.json")
+        p = load(r / "progress.json")
+        o = [json.loads(s) for s in (r / "survival.jsonl").read_text().splitlines()]
+        init = fields(r / "initial")
+        last = fields(r / "last")
+        released = fields(r / "released")
+        req = "Mismatched elements: 2 / 129024"
+        text = (r / "console").read_text()
+        require(
+            "97 passed" in q
+            and ref == i["ref"] == (r / "ref").read_text().strip()
+            and pre["elements"] == 4 * 63 * 512
+            and pre["violations"] == 2
+            and math.isfinite(pre["max_error"])
+            and req in text
+            and "torch.testing.assert_close(actual, short" in text
+            and p["total_targets"] == 0
+            and p["cell"] == "retained"
+            and not list(r.glob("*-packet.json"))
+            and not list(r.glob("*-coupled.json"))
+            and not (root / "cpu-learner").exists(),
+            "not a prefix-gate stop",
+        )
+        require(
+            o
+            and all(
+                (v["owner"], v["starttime"], v["ppid"], v["progress"]["trainer_pid"])
+                == (aa[0]["pid"], aa[0]["start"], 1, i["trainer_pid"])
+                for v in o
+            )
+            and int(init["heartbeat"])
+            < max(v["heartbeat"] for v in o)
+            <= int(last["heartbeat"])
+            <= int(released["released_epoch"]),
+            "missing live renewed failure witness",
+        )
+        return dict(
+            ref=ref,
+            attempts=aa,
+            card_s_upper=cost,
+            cumulative_x47_upper=prev + cost,
+            remaining_s=1800 - prev - cost,
+            qualified=False,
+            disposition="retained BF16 chunk short-prefix oracle failed; no packet or learner",
+            prefix=pre,
+            scored_targets=0,
+            independent_one_steps=0,
+            standalone_cpu_targets=0,
+            host_updates=0,
+        )
     require(len(good) == 1 and 0 < cost <= 145, "no budgeted producer")
     r = good[0]
     ref = (root / "gated-ref").read_text().strip()

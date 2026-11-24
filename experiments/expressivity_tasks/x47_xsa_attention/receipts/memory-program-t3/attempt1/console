@@ -1,0 +1,16 @@
+gpu_lease: granted GPUs: 0 (pid 1493216)
+[pin-autotune] pinned mode: 18 kernels / 30 (name,key) configs from registry (set NDM_PIN_TRITON_AUTOTUNE=0 to restore sweep)
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/erikg/emender/experiments/expressivity_tasks/x47_xsa_attention/frozen_packet_bench.py", line 434, in <module>
+    (learner if args.learner else producer)(args.path)
+  File "/home/erikg/emender/experiments/expressivity_tasks/x47_xsa_attention/frozen_packet_bench.py", line 286, in producer
+    torch.testing.assert_close(actual, short, rtol=0.01, atol=0.04)
+  File "/home/erikg/emender/.venv/lib/python3.12/site-packages/torch/testing/_comparison.py", line 1589, in assert_close
+    raise error_metas[0].to_error(msg)
+AssertionError: Tensor-likes are not close!
+
+Mismatched elements: 2 / 129024 (0.0%)
+Greatest absolute difference: 0.044921875 at index (1, 59, 465) (up to 0.04 allowed)
+Greatest relative difference: 0.28930819034576416 at index (1, 60, 316) (up to 0.01 allowed)
