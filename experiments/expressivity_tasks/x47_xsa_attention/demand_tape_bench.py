@@ -1,7 +1,6 @@
 """S17: eager or demand-indexed private tapes under the same generated DIRECT/ENTER traffic."""
 
 import argparse
-from contextlib import contextmanager
 from dataclasses import asdict
 from functools import partial
 from hashlib import sha256
@@ -12,7 +11,7 @@ from time import perf_counter_ns as clock
 
 import torch
 from ndm.memory_program.byte_service import ByteService
-from ndm.memory_program.direct_entry import DirectEntryProgram, EntryStream
+from ndm.memory_program.direct_entry import DirectEntryProgram
 from ndm.memory_program.entry_service import EntryReadout
 from ndm.memory_program.runtime import Limits
 from .arrival_domain import ServingDomain
@@ -24,7 +23,7 @@ from .direct_control_bench import bind
 from .direct_service_head import load_head
 from .large_host_bench import prepare_large
 from .offer_clock import serve_offers
-from .private_tape import PrivateTape
+from .entry_admissions import EntryAdmissions
 from .serving_bench import process_usage
 from .serving_verify import HERE, load, require
 from .terminal_branch_bench import WirePages
@@ -32,15 +31,28 @@ from .workbench_run import dump
 from .workbench_witness import digest_state
 
 ORDER = {
-    "replicated": (("spaced", "eager"), ("spaced", "demand"), ("burst", "demand"), ("burst", "eager")),
-    "retained": (("spaced", "demand"), ("spaced", "eager"), ("burst", "eager"), ("burst", "demand")),
+    "replicated": (
+        ("spaced", "eager"),
+        ("spaced", "demand"),
+        ("burst", "demand"),
+        ("burst", "eager"),
+    ),
+    "retained": (
+        ("spaced", "demand"),
+        ("spaced", "eager"),
+        ("burst", "eager"),
+        ("burst", "demand"),
+    ),
 }
 GATE_SEED = 7823
 ROUTE_SEED = 7530
 
 
 def case(run, size, offer, provider, pool, model, rows, prompts, man, prior):
-    require(provider in ("eager", "demand") and len(rows) == len(prompts) == 32, "unknown fixture")
+    require(
+        provider in ("eager", "demand") and len(rows) == len(prompts) == 32,
+        "unknown fixture",
+    )
     name = f"{size}-{offer}-{provider}"
     begin = clock()
     cpu0 = process_usage([])[0]
@@ -55,9 +67,6 @@ def case(run, size, offer, provider, pool, model, rows, prompts, man, prior):
     progress(0, "setup")
     limits = Limits(pattern=16)
     trace = EntryTrace(rows, prompts)
-    closed = [None] * 32
-    tapes = {}
-    peak_workers = 0
     host0 = pool.stats.copy()
     graphs0 = {w: g.work.copy() for w, g in pool.backend.buckets.items()}
     dispatch0 = pool.backend.work.copy()
@@ -70,72 +79,17 @@ def case(run, size, offer, provider, pool, model, rows, prompts, man, prior):
         position = domain.record.worker.proc
         actors = [domain.pages.proc.pid, position.pid]
 
-        @contextmanager
-        def binding(i):
-            require(
-                not domain.closed and i not in tapes and closed[i] is None,
-                "overlapping or repeated admission",
-            )
-            domain.record.verify()
-            row = rows[i]
-            live = PrivateTape(
-                row["doc"],
-                row["start"],
-                encode=domain.encode,
-                byte_limit=pool.context,
-                demand=provider == "demand",
-            )
-            q = None
-            try:
-                s = domain._session(row, live)
-                q = EntryStream(s, byte_limit=pool.context)
-                require(s.id not in trace.names.live, "reused private nonce")
-                trace.names.live[s.id] = (s.document, s.start)
-                tapes[i] = live
-                domain.active.add(s.id)
-                yield s, q
-            finally:
-                expected = prompts[i] + trace.raw[i]
-                matched = bytes(live.data) == expected
-                observed = sha256(live.data).hexdigest()
-                try:
-                    if q is not None:
-                        q.close()
-                finally:
-                    live.close()
-                    domain.active.discard(live.id)
-                    tapes.pop(i, None)
-                    trace.names.live.pop(live.id, None)
-                scrub = (
-                    q is not None
-                    and q.closed
-                    and not q._counts.rows
-                    and not q._counts.tail
-                    and not q.session.recent
-                    and not any(q.session.cells)
-                    and not q.session.readers
-                    and q.session.advance is None
-                    and live.closed
-                    and not live.data
-                    and live.native is None
-                )
-                closed[i] = dict(
-                    row=i,
-                    observed_sha=observed,
-                    matched=matched,
-                    scrub=scrub,
-                    work=live.stats,
-                    exit=live.exit,
-                )
-                require(
-                    matched and scrub,
-                    "private tape differs from the actually observed transcript or did not close",
-                )
-
-        def reply(i, r):
-            nonlocal peak_workers
-            peak_workers = max(peak_workers, sum(t.native is not None for t in tapes.values()))
-            trace.commit(i, r)
+        admissions = EntryAdmissions(
+            rows,
+            trace,
+            admitted_rows=range(32),
+            byte_limit=pool.context,
+            demand=provider == "demand",
+            encode=domain.encode,
+            session=domain._session,
+            check=domain.record.verify,
+            active=domain.active,
+        )
 
         model.program.calls.clear()
         model.program.record_page = trace.page
@@ -153,9 +107,9 @@ def case(run, size, offer, provider, pool, model, rows, prompts, man, prior):
                 origin, timing = serve_offers(
                     svc,
                     prompts,
-                    binding,
+                    admissions.binding,
                     offer,
-                    reply,
+                    admissions.reply,
                     progress,
                     trace=True,
                     synchronize=torch.cuda.synchronize,
@@ -165,16 +119,11 @@ def case(run, size, offer, provider, pool, model, rows, prompts, man, prior):
                 work = svc.work.copy()
         finally:
             del model.program.record_page
+        closed = admissions.finish()
+        peak_workers = admissions.peak
         require(
-            not domain.active
-            and not tapes
-            and not trace.names.live
-            and not trace.pending_direct
-            and not trace.registers,
-            "live state after all retirements",
-        )
-        require(
-            pool.empty and not any(t.count_nonzero().item() for t in pool.slots.values()), "unscrubbed host"
+            pool.empty and not any(t.count_nonzero().item() for t in pool.slots.values()),
+            "unscrubbed host",
         )
         pos_peak = high_water(position.pid)
         cache = {
@@ -258,7 +207,8 @@ def case(run, size, offer, provider, pool, model, rows, prompts, man, prior):
 
 
 @torch.no_grad()
-def main(run):
+def prepare_predictor(run, profile, order):
+    """Rebuild only the frozen S17 inference stack; no archive domain is opened here."""
     beg = clock()
     small, policy, fused, rows, windows, man = prepare_large(run)
     prompts = [w[:32] for w in windows]
@@ -279,7 +229,7 @@ def main(run):
     )
     initial = digest_state(model)
     idn.update(
-        profile="generated direct or enter / private tape materialization",
+        profile=profile,
         direct_head=meta,
         gate=gate,
         gate_seed=GATE_SEED,
@@ -288,14 +238,25 @@ def main(run):
         waiting_cap=32,
         generated_length=12,
         step_widths=[1, 4, 8, 16],
-        order=ORDER,
+        order=order,
         threads=torch.get_num_threads(),
-        size_order=list(ORDER),
+        size_order=list(order),
     )
     dump(run / "identity.json", idn)
+    return beg, small, model, rows, prompts, man, initial
+
+
+@torch.no_grad()
+def main(run):
+    beg, small, model, rows, prompts, man, initial = prepare_predictor(
+        run, "generated direct or enter / private tape materialization", ORDER
+    )
     exercise = partial(panel, trial=case, orders=ORDER, reference="eager", parity=compare)
     total = host_pair(run, beg, small, model, rows, prompts, man, exercise=exercise)
-    require(total == 3552 and digest_state(model) == initial, "changed model or incomplete service")
+    require(
+        total == 3552 and digest_state(model) == initial,
+        "changed model or incomplete service",
+    )
     complete(run, total, beg, model=initial)
 
 
