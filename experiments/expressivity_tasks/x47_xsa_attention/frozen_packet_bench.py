@@ -76,7 +76,7 @@ def forward(enc, x):
 
 def step(
     run, name, policy, make_encode, data_set, progress, *, coupled, capture=None, capture_scores=False,
-    rollout=teacher_force,
+    rollout=teacher_force, mount=mount_batch,
 ):
     """Identical learner in both processes. Host invocation / packet verification are not policy inputs."""
     start = clock()
@@ -90,7 +90,7 @@ def step(
     opt = torch.optim.AdamW(policy.parameters(), **OPT)
     opt.zero_grad(set_to_none=True)
     with ExitStack() as stack:
-        pages, _, record, ss, lives = mount_batch(
+        pages, _, record, ss, lives = mount(
             stack, policy, selected, man, stat, append, limits, progress, disp
         )
         rng = StreamUniforms(ss, data["train_rows"], 129, SEED, "cpu")

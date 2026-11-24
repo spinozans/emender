@@ -223,8 +223,9 @@ def mount_batch(
     dispatch=None,
     *,
     bank_type=MaterializedBranches,
+    pages_factory=Pages,
 ):
-    pages = Pages()
+    pages = pages_factory()
     stack.callback(pages.close)
     require((pages.exe_sha, pages.desc.version) == (manifest["exe_sha"], manifest["mount"]), "mount identity")
     bank = bank_type("P100", pages.desc.version, pages, scope="whole")

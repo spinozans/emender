@@ -34,7 +34,7 @@ T4 = HERE / "receipts/memory-program-t4/attempt1"
 PAYLOAD = 8 << 20
 
 
-def setup(root):
+def setup(root, *, gate_count=114):
     no_card()
     os.umask(0o077)
     torch.set_num_threads(4)
@@ -45,7 +45,8 @@ def setup(root):
     require(
         ref == (root / "gated-ref").read_text().strip()
         and re.fullmatch(
-            r"=+ 114 passed in [\d.]+s =+", (root / "qualification.txt").read_text().splitlines()[-1]
+            rf"=+ {gate_count} passed in [\d.]+s =+",
+            (root / "qualification.txt").read_text().splitlines()[-1],
         ),
         "unfrozen direct control",
     )
@@ -65,11 +66,11 @@ def setup(root):
     return ref
 
 
-def bind(pages, man):
+def bind(pages, man, bank_type=MaterializedBranches):
     require(
         (pages.exe_sha, pages.desc.version) == (man["exe_sha"], man["mount"]), "changed whole-archive binding"
     )
-    return MaterializedBranches("P100", pages.desc.version, pages, scope="whole", cache_pages=256)
+    return bank_type("P100", pages.desc.version, pages, scope="whole", cache_pages=256)
 
 
 def add_hash(h, x):
@@ -173,8 +174,18 @@ def qualify(root):
     )
 
 
-def fresh(root, name, fd):
-    ref = setup(root)
+def fresh(
+    root,
+    name,
+    fd,
+    *,
+    gate_count=114,
+    order=ORDER,
+    pages_factory=Pages,
+    bank_type=MaterializedBranches,
+    fd_name="t9-private",
+):
+    ref = setup(root, gate_count=gate_count)
     start_ns = time_ns()
     tic = clock()
     run = root / name
@@ -182,9 +193,9 @@ def fresh(root, name, fd):
     require(
         driver["pid"] == os.getppid()
         and driver["ref"] == ref
-        and name in ORDER
+        and name in order
         and not (run / "cell.json").exists()
-        and os.readlink("/proc/self/fd/" + str(fd)).startswith("/memfd:t9-private")
+        and os.readlink("/proc/self/fd/" + str(fd)).startswith("/memfd:" + fd_name)
         and os.fstat(fd).st_size == 0,
         "unbound worker/diagnostic fd",
     )
@@ -237,8 +248,8 @@ def fresh(root, name, fd):
         dump(run / "progress.json", dict(pid=os.getpid(), phase=phase, targets=k))
 
     progress("setup", 0)
-    with closing(Pages()) as p:
-        bank = bind(p, man)
+    with closing(pages_factory()) as p:
+        bank = bind(p, man, bank_type)
         cpu0, kid0, _ = process_usage([p.proc.pid])
         ts = clock()
         for s, w in zip(ss, ws, strict=True):
