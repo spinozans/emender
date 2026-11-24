@@ -34,10 +34,22 @@ def check_cell(row, b, steps, prompt, block, label):
     require(
         x["backbone_batches"] == steps
         and len(x["generated_sha"]) == len(x["event_sha"]) == b
-        and all(len(h) == 64 for h in x["generated_sha"])
-        and x["live"]["appends"] == b * (steps + 1)
-        and x["native_processes"] == b + 2,
+        and all(len(h) == 64 for h in x["generated_sha"]),
         "not closed load",
+    )
+    if label.endswith("bare"):
+        require(
+            x["native_processes"] == 0
+            and x["position_worker_ns"] == 0
+            and not x["work"]
+            and not x["opcodes"]
+            and all(h is None for h in x["event_sha"]),
+            "not bare",
+        )
+        return
+    require(
+        x["live"]["appends"] == b * (steps + 1) and x["native_processes"] == b + 2,
+        "incomplete native service",
     )
     if label.endswith("direct"):
         require(
