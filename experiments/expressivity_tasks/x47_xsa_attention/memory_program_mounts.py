@@ -58,6 +58,16 @@ class ArchiveRecords:
         finally:
             self.stack.close()
 
+    def _retire_owned(self):
+        """Last use by a revocable facade which never lent the raw reader/worker/descriptor."""
+        try:
+            self.close()
+        finally:
+            # SpanValues' bound methods point back to this adapter. Do not make a cyclic
+            # collection (or the lifetime of a tombstone) responsible for large CPU tables.
+            self.values = self.branches = self.desc = None
+            self.worker.desc = None
+
     def bounds(self, d):
         starts = self.desc.starts
         if not 0 <= d < len(starts):

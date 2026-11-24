@@ -28,13 +28,40 @@ class BranchGrant(_Identity):
         self._owner = owner
         self._bank = bank
         self._identity = bank.source, bank.version
+        self._companion = None
+        self._companion_spent = False
         self.final = None
 
-    def histograms(self, keys):
+    def _checked_owner(self):
         owner = self._owner
         if owner is None:
             raise ValueError("expired branch grant")
         owner._check(self)
+        return owner
+
+    def check_descriptor(self, descriptor):
+        """Check an owner's companion reader binding, without returning a descriptor or performing a lookup."""
+        self._checked_owner()
+        if (
+            descriptor is None
+            or getattr(self._bank.pages, "desc", None) is not descriptor
+            or (descriptor.name, descriptor.version) != self._identity
+        ):
+            raise ValueError("not this grant's verified descriptor")
+
+    def _claim_companion(self, descriptor, revoke):
+        self.check_descriptor(descriptor)
+        if self._companion_spent or not callable(revoke):
+            raise ValueError("descriptor companion unavailable")
+        self._companion_spent = True
+        self._companion = revoke
+
+    def _return_companion(self, revoke):
+        if self._companion == revoke:
+            self._companion = None
+
+    def histograms(self, keys):
+        owner = self._checked_owner()
         try:
             answers = self._bank.histograms(keys)
             owner._check(self)
@@ -49,11 +76,12 @@ class BranchGrant(_Identity):
     def _expire(self):
         b = self._bank
         if b is not None:
-            self.final = dict(
-                rows=b.pages_fetched, batches=b.page_batches, cached_before_clear=len(b.cache)
-            )
+            self.final = dict(rows=b.pages_fetched, batches=b.page_batches, cached_before_clear=len(b.cache))
             b.cache.clear()
         self._owner = self._bank = None
+        revoke, self._companion = self._companion, None
+        if revoke is not None:
+            revoke()
 
 
 class BranchDomain(_Identity):
@@ -118,18 +146,25 @@ class BranchDomain(_Identity):
             self._shutdown()
             raise
         finally:
-            g._expire()
-            self._active = None
+            try:
+                g._expire()
+            except BaseException:
+                self._shutdown()
+                raise
+            finally:
+                self._active = None
 
     def _shutdown(self):
         if self.closed:
             return
         self.closed = True
-        if self._active is not None:
-            self._active._expire()
-            self._active = None
-        self._pages = self._validate = None
-        self._resources.close()
+        active, self._active = self._active, None
+        try:
+            if active is not None:
+                active._expire()
+        finally:
+            self._pages = self._validate = None
+            self._resources.close()
 
     def abort(self):
         """Owner gives up an uncertain domain; invalidate even an outstanding cached grant."""
