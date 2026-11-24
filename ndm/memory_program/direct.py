@@ -40,6 +40,7 @@ class DirectView:
     counts: tuple[int, ...]
     latest: int | None
     age: int | None
+    owner: object = field(repr=False)  # per-stream identity, never a feature or cross-client address
 
 
 class DocumentCounts:
@@ -51,6 +52,7 @@ class DocumentCounts:
         self.document = document
         self.start = start
         self.byte_limit = byte_limit
+        self._owner = object()
         self.visible = 0
         self.tail = b""
         self.rows = {}
@@ -97,6 +99,7 @@ class DocumentCounts:
                     tuple(row.counts.get(i, 0) for i in range(BYTE_BINS)),
                     row.last if key else None,
                     at - row.at if key else None,
+                    self._owner,
                 )
         raise RuntimeError("missing unigram after observation")
 
@@ -123,8 +126,8 @@ def direct_branches(bank, views, *, grouped, work=None):
     an end-only row supplies negative/byte evidence; preserve the status and explicitly back off.
     The serial path is a scalar scheduling reference for precisely the same retrieval rule.
     """
-    if not views or len(views) > 256 or len({(v.document, v.start) for v in views}) != len(views):
-        raise ValueError("one to 256 distinct document origins")
+    if not views or len(views) > 256 or len({v.owner for v in views}) != len(views):
+        raise ValueError("one to 256 distinct private streams")
     work = Counter() if work is None else work
     source, version = bank.source, bank.version
     candidates = [suffixes(v.tail, ARCHIVE) for v in views]
@@ -220,6 +223,7 @@ class DirectTrust(nn.Module):
 
     def __init__(self, host_dim, width=64):
         super().__init__()
+        self.host_dim = host_dim
         self.hidden = nn.Linear(host_dim + 11 + 3, width)
         self.vote = nn.Linear(width, 4)
         with torch.no_grad():

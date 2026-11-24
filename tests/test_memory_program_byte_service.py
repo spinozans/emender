@@ -6,6 +6,9 @@ from ndm.memory_program import PackedMemoryPolicy, Session
 from ndm.memory_program.host_cache import CachedByteHost
 from ndm.memory_program.byte_service import ArrivalUniforms, ByteService, CapacityError, Ticket
 from ndm.memory_program.serving import StreamUniforms
+from ndm.memory_program.direct import DirectTrust
+from ndm.memory_program.direct_service import DirectReadout, DirectStream
+from ndm.memory_program.runtime import Limits, Refused
 
 
 class Host:
@@ -102,6 +105,92 @@ def test_partial_append_failure_poison_all_bindings_and_no_continuation():
     )
     with pytest.raises(ValueError, match="closed"):
         service.step([ts[0]])
+
+
+class DirectBank:
+    source, version = "fixture", "v1"
+
+    def __init__(self):
+        self.calls = []
+
+    def histograms(self, keys):
+        self.calls.append(keys)
+        return [(0,) * 255 + (5, 2) for k in keys]
+
+
+def direct_open(s, attachment=None):
+    @contextmanager
+    def open_():
+        try:
+            yield s.session, s if attachment is None else attachment
+        finally:
+            s.close()
+
+    return open_
+
+
+@torch.no_grad()
+def test_trained_bypass_private_duplicate_document_origins_and_score_before_append():
+    h = DirectTrust(4).eval().requires_grad_(False)
+    h.vote.weight.zero_()
+    h.vote.bias.copy_(torch.tensor([-80.0, -80.0, -80.0, 80.0]))
+    bank = DirectBank()
+    obs = []
+    fn = DirectReadout(
+        h, bank, observe=lambda s, v, a, lp, w: obs.append((s.id, s.visible, v.latest, lp.argmax().item()))
+    )
+    pool = arena()
+    ss = [DirectStream(2, 8, limits=Limits(), byte_limit=64) for _ in range(2)]
+    with ByteService(pool, feature_direct=fn) as svc:
+        ts = [
+            svc.admit(w, direct_open(s), limit=2, row_id=0)
+            for s, w in zip(ss, [b"ab\x00ab", b"ab\xffab"], strict=True)
+        ]
+        replies = svc.step(ts[::-1])
+        assert [r.byte for r in replies] == [255, 0]
+        assert obs == [(ss[1].session.id, 5, 255, 255), (ss[0].session.id, 5, 0, 0)]
+        assert [s.counts.visible for s in ss] == [6, 6] and bank.calls == [(b"b\xffab", b"b\x00ab")]
+        svc.release(ts[:1])
+        assert ss[0].counts.closed and not ss[0].counts.rows and ss[1].counts.rows
+        svc.step(ts[1:])
+        assert fn.work["predictions"] == 3 and fn.work["trust_calls"] == 2
+    assert pool.empty and all(s.counts.closed and not s.counts.tail for s in ss)
+
+
+@pytest.mark.parametrize("fault", ["attachment", "frontier", "features", "weights", "version"])
+@torch.no_grad()
+def test_feature_direct_fault_cannot_read_or_continue(fault):
+    head = DirectTrust(4).eval().requires_grad_(False)
+    bank = DirectBank()
+    fn = DirectReadout(head, bank)
+    a = arena()
+    s = DirectStream(2, 0, limits=Limits(), byte_limit=64)
+    other = DirectStream(2, 0, limits=Limits(), byte_limit=64)
+    sv = ByteService(
+        a, feature_direct=fn, features=(lambda h: h[:, :2]) if fault == "features" else (lambda h: h)
+    )
+    if fault == "frontier":
+        s.counts.observe(3, at=0)
+    with pytest.raises(ValueError):
+        t = sv.admit(b"a", direct_open(s, other if fault == "attachment" else None), limit=2, row_id=0)
+        if fault in ("attachment", "frontier"):
+            pytest.fail("attached before validation")
+        if fault == "weights":
+            head.vote.bias.add_(1)
+        if fault == "version":
+            bank.version = "v2"
+        sv.step([t])
+    assert not bank.calls and sv.closed and a.empty and s.counts.closed
+    other.close()
+
+
+def test_private_direct_prompt_cap_is_atomic():
+    s = DirectStream(42, 3, limits=Limits(), byte_limit=2)
+    s.session.observe(b"a")
+    with pytest.raises(Refused):
+        s.session.observe(b"bc")
+    assert s.counts.visible == s.session.visible == 1 and s.counts.tail == b"a"
+    s.close()
 
 
 def test_admission_uniforms_agree_with_original_after_reorder_drop_and_rerequest():

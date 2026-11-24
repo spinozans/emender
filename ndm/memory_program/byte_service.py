@@ -90,17 +90,29 @@ class ByteService:
 
     In program mode provide an eval-mode CPU PackedMemoryPolicy and a causal feature selection.
     For an explicit bypass instead provide direct(attachments, base_logp) -> [B,256] log probabilities.
-    Both deliver argmax bytes; 'sample' refers exclusively to the memory instructions and operands.
+    A trained bypass can instead provide feature_direct(sessions, attachments, features(h), base_logp).
+    Its validate_binding(session, attachment) runs before host admission; it owns placement and head checks. All deliver argmax bytes; 'sample' refers only to
+    workbench instructions and operands.
     """
 
     def __init__(
-        self, arena, *, policy=None, features=lambda h: h, mode="greedy", seed=0, direct=None, limits=Limits()
+        self,
+        arena,
+        *,
+        policy=None,
+        features=lambda h: h,
+        mode="greedy",
+        seed=0,
+        direct=None,
+        feature_direct=None,
+        limits=Limits(),
     ):
         if (
             not arena.empty
             or torch.is_grad_enabled()
             or mode not in ("greedy", "sample")
-            or (policy is None) == (direct is None)
+            or sum(x is not None for x in (policy, direct, feature_direct)) != 1
+            or (feature_direct is not None and mode != "greedy")
         ):
             raise ValueError("need an exclusive empty inference store and one predictor")
         if policy is not None and (
@@ -115,6 +127,7 @@ class ByteService:
         self.arena = arena
         self.policy = policy
         self.direct = direct
+        self.feature_direct = feature_direct
         self.features = features
         self.mode = mode
         self.noise = ArrivalUniforms(seed)
@@ -163,6 +176,8 @@ class ByteService:
                     or any(x is not None for x in s.cells)
                 ):
                     raise ValueError("fresh private session required")
+                if self.feature_direct is not None:
+                    self.feature_direct.validate_binding(s, attachment)
                 host = self.arena.admit(s.id)
                 s.observe(prompt)
                 self._generation += 1
@@ -263,7 +278,13 @@ class ByteService:
                 raise ValueError("changed service policy")
             h, base = self._inputs(cs)
             ds = [None] * len(cs)
-            if self.direct is not None:
+            if self.feature_direct is not None:
+                lp = self.feature_direct(
+                    [c.session for c in cs], [c.attachment for c in cs], self.features(h), base
+                )
+                if any(c.session.pending or c.session.visible != c.origin + c.sent for c in cs):
+                    raise ValueError("direct read advanced a client")
+            elif self.direct is not None:
                 lp = self.direct([c.attachment for c in cs], base)
             else:
                 h, base = self._policy_packet(h, base)
