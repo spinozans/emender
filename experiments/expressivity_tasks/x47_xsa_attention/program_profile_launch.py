@@ -1,4 +1,4 @@
-"""P1 detached broker owner and independent receipt watcher (watch never acquires a card)."""
+"""Detached program-profile broker owner and independent receipt watcher (watch never acquires a card)."""
 
 import argparse
 import json
@@ -13,13 +13,17 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["launch", "watch"])
     parser.add_argument("attempt", type=int)
+    parser.add_argument(
+        "--packed", action="store_true", help="P2 packed path protocol, separate budget and scratch root"
+    )
     args = parser.parse_args()
-    folder = Path("output/memory-program-p1") / f"attempt{args.attempt}"
+    kind = "p2" if args.packed else "p1"
+    folder = Path(f"output/memory-program-{kind}") / f"attempt{args.attempt}"
     if args.action == "launch":
         folder.mkdir(exist_ok=False)
         with (folder / "console").open("xb") as stream:
             p = subprocess.Popen(
-                ["bash", str(Path(__file__).with_name("program_profile_leased.sh")), str(args.attempt)],
+                ["bash", str(Path(__file__).with_name("program_profile_leased.sh")), str(args.attempt), kind],
                 start_new_session=True,
                 stdin=subprocess.DEVNULL,
                 stdout=stream,
@@ -57,6 +61,14 @@ def main():
                 )
                 with (folder / "survival.jsonl").open("a") as out:
                     out.write(json.dumps(obs) + "\n")
+                if (
+                    args.packed
+                    and prog.get("cell") == "packed-b32"
+                    and prog["phase"] == "updated"
+                    and prog["targets_scored"] == 4096
+                    and int(now["heartbeat"]) > int(initial["heartbeat"])
+                ):
+                    (folder / "watch-ack").write_text("updated B32 under renewed live lease\n")
                 print(obs, flush=True)
                 prev = prog
         time.sleep(0.25)
