@@ -7,6 +7,7 @@ extra=(); kind=${2:-p1}; case "$kind" in
   p2) cap=320; gate=47; module=packed_program_profile;;
   s1) cap=420; gate=55; module=serving_bench;;
   s2) cap=260; gate=59; module=serving_bench; extra=(--cohort);;
+  s3) cap=200; gate=65; module=cached_host_bench;;
   *) exit 2;;
 esac
 root=output/memory-program-$kind; dir=$root/attempt${1:?attempt required}; D=experiments/expressivity_tasks/x47_xsa_attention

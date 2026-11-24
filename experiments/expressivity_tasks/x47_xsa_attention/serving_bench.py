@@ -173,10 +173,26 @@ def models(state):
 
 
 @torch.no_grad()
-def measure(run, net, model, name, block, selected, windows, row_ids, manifest, prior_bytes):
+def measure(
+    run,
+    net,
+    model,
+    name,
+    block,
+    selected,
+    windows,
+    row_ids,
+    manifest,
+    prior_bytes,
+    *,
+    label=None,
+    host_factory=None,
+    length=LENGTH,
+    prefix=PREFIX,
+):
     begin_setup = clock()
     b = len(selected)
-    cell = f"{block}-b{b}-{name}"
+    cell = f"{block}-b{b}-{label or name}"
     is_direct = name == "direct"
     mode = name.split("-")[-1]
     provider = defaultdict(Counter)
@@ -227,15 +243,23 @@ def measure(run, net, model, name, block, selected, windows, row_ids, manifest, 
 
         record.worker.request = timed
         for s, w in zip(sessions, windows, strict=True):
-            s.observe(w[:PREFIX])
-            require(s.visible == PREFIX, "prompt mismatch")
+            s.observe(w[:prefix])
+            require(s.visible == prefix, "prompt mismatch")
+        host = host_factory(net, sessions, lives) if host_factory is not None else None
+        if host is not None:
+            stack.callback(host.clear)
+        host_tokens = 0
         names = BindingNames(sessions)
-        rng = StreamUniforms(sessions, row_ids, LENGTH, ROUTE_SEED, "cuda") if mode == "sample" else None
+        rng = StreamUniforms(sessions, row_ids, length, ROUTE_SEED, "cuda") if mode == "sample" else None
 
         def inputs(ids):
-            nonlocal host_ns, host_batches
+            nonlocal host_ns, host_batches, host_tokens
             a = clock()
-            out = causal_last(net, [lives[i].data for i in ids], "cuda")
+            if host is None:
+                host_tokens += len(ids) * max(len(lives[i].data) for i in ids)
+                out = causal_last(net, [lives[i].data for i in ids], "cuda")
+            else:
+                out = host.inputs(ids)
             host_ns += clock() - a
             host_batches += 1
             return out
@@ -287,7 +311,7 @@ def measure(run, net, model, name, block, selected, windows, row_ids, manifest, 
                 serve_ready(
                     model,
                     sessions,
-                    LENGTH,
+                    length,
                     inputs,
                     deliver,
                     mode=mode,
@@ -299,7 +323,7 @@ def measure(run, net, model, name, block, selected, windows, row_ids, manifest, 
             )
         else:
             stats = {}
-            for t in range(LENGTH):
+            for t in range(length):
                 h, base = inputs(ids)
                 if is_direct:
                     acknowledge(ids, direct(bank, lives, base, work))
@@ -312,7 +336,7 @@ def measure(run, net, model, name, block, selected, windows, row_ids, manifest, 
         reserved = torch.cuda.max_memory_reserved()
         progress("cell-done")
         require(
-            total == b * LENGTH and all(s.visible == PREFIX + LENGTH and not s.pending for s in sessions),
+            total == b * length and all(s.visible == prefix + length and not s.pending for s in sessions),
             "dropped stream",
         )
         latency = [[x - y for x, y in zip(ts, [start] + ts[:-1], strict=True)] for ts in stamped]
@@ -352,7 +376,7 @@ def measure(run, net, model, name, block, selected, windows, row_ids, manifest, 
         result = dict(
             cell=cell,
             block=block,
-            arm=name,
+            arm=label or name,
             b=b,
             train_rows=row_ids,
             emitted=total,
@@ -372,7 +396,8 @@ def measure(run, net, model, name, block, selected, windows, row_ids, manifest, 
             peak_reserved=reserved,
             backbone_submit_ns=host_ns,
             backbone_batches=host_batches,
-            generated_sha=[hashlib.sha256(l.data[PREFIX:]).hexdigest() for l in lives],
+            host=host.report() if host is not None else dict(encoded_tokens=host_tokens, tensor_bytes=0),
+            generated_sha=[hashlib.sha256(l.data[prefix:]).hexdigest() for l in lives],
             event_sha=action,
             work=work,
             opcodes=ops,
@@ -395,7 +420,7 @@ def measure(run, net, model, name, block, selected, windows, row_ids, manifest, 
     return total
 
 
-def main(run, *, cohort=False):
+def prepare(run):
     lease = check_gpu_owner()
     require(platform.node() == "lambda01" and os.environ.get("OMP_NUM_THREADS") == "4", "wrong host")
     torch.cuda.set_per_process_memory_fraction(0.55)
@@ -444,6 +469,11 @@ def main(run, *, cohort=False):
         run / "progress.json",
         dict(cell="qualification", phase="checking", total_emitted=0, server_pid=os.getpid()),
     )
+    return net, eager, fused, selected, windows, manifest
+
+
+def main(run, *, cohort=False):
+    net, eager, fused, selected, windows, manifest = prepare(run)
     checks = check_device()
     if cohort:
         from ndm.memory_program.triton_operands import TritonMemoryPolicy

@@ -17,9 +17,22 @@ def main():
     kinds.add_argument("--packed", action="store_true", help="P2 packed training path")
     kinds.add_argument("--serving", action="store_true", help="S1 Triton serving path")
     kinds.add_argument("--cohort", action="store_true", help="S2 compute-cohort serving")
+    kinds.add_argument("--cache", action="store_true", help="S3 incremental byte host")
     args = parser.parse_args()
-    expected = 13056 if args.cohort else 17280
-    kind = "s2" if args.cohort else "s1" if args.serving else "p2" if args.packed else "p1"
+    kind = next(
+        (
+            k
+            for flag, k in (
+                (args.cache, "s3"),
+                (args.cohort, "s2"),
+                (args.serving, "s1"),
+                (args.packed, "p2"),
+            )
+            if flag
+        ),
+        "p1",
+    )
+    expected = {"s1": 17280, "s2": 13056, "s3": 13056}.get(kind)
     folder = Path(f"output/memory-program-{kind}") / f"attempt{args.attempt}"
     if args.action == "launch":
         folder.mkdir(exist_ok=False)
@@ -72,7 +85,7 @@ def main():
                 ):
                     (folder / "watch-ack").write_text("updated B32 under renewed live lease\n")
                 if (
-                    (args.serving or args.cohort)
+                    expected is not None
                     and prog["phase"] == "complete"
                     and prog["total_emitted"] == expected
                     and int(now["heartbeat"]) > int(initial["heartbeat"])
