@@ -168,11 +168,18 @@ def prepare(root=OUT):
     print(json.dumps(ident, sort_keys=True), flush=True)
 
 
+def stream_id(identity):
+    # Elapsed extraction time is evidence, not part of the data. An independently
+    # rebuilt byte-identical stream must be loadable without forging its clock.
+    fields = {k: v for k, v in identity.items() if k != "seconds"}
+    return hashlib.sha256(json.dumps(fields, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
 class Stream:
     def __init__(self, root, expected):
         d = root / "data"
-        check(sha(d / "identity.json") == expected, "changed prepared stream")
         x = load(d / "identity.json")
+        check(stream_id(x) == expected, "changed prepared stream")
         check(
             x["schema"] == "x48-train-v1"
             and x["documents"] == B * STEPS
