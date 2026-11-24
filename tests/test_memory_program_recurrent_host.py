@@ -159,3 +159,56 @@ def test_layer_exchange_rejects_wrong_layer_dtype_and_missing_conv_state():
     assert a.slots["recurrent"][1, 0].eq(1).all() and not a.slots["recurrent"][0].any()
     with pytest.raises(ValueError):
         e.update(layer_idx=0, offset=1, recurrent_state=s, conv_state=cv)
+
+
+@torch.no_grad()
+def test_segment_recording_keeps_every_position_causal_across_pieces_and_capacity_reuse():
+    from ndm.memory_program.segment_packet import SegmentRecorder
+    from ndm.memory_program.stream_packet import record_frontiers
+    from ndm.memory_program.frozen_packet import Window, PacketBinding
+
+    n = net().requires_grad_(False)
+    w = [bytes((i + j * j) % 256 for j in range(129)) for i in (0, 31, 255)]
+    b = PacketBinding(
+        "b" * 64, "c" * 64, "train", 4, tuple(Window.observe(i, 21, s) for i, s in enumerate(w))
+    )
+    a = CachedByteHost(RecurrentHost(n, segmented_prefill=True), 2, 130, 1 << 20)
+    with SegmentRecorder(n, 2, 130, byte_budget=1 << 20) as rec:
+        x = rec.record(b, w, byte_limit=1 << 20)
+        y = record_frontiers(a, b, w, byte_limit=1 << 20)
+        torch.testing.assert_close(x, y, rtol=2e-5, atol=5e-5)
+        assert (
+            rec.work == {"pieces": 6, "observed": 387, "released_rows": 3}
+            and all(not z.any() for z in rec.state.values())
+            and x.shape == (3, 129, 260)
+        )
+    assert rec.closed and not rec.state
+
+
+@torch.no_grad()
+def test_segment_recorder_checks_bounds_before_read_and_drops_partial_native_state():
+    from ndm.memory_program.segment_packet import SegmentRecorder
+    from ndm.memory_program.frozen_packet import Window, PacketBinding
+
+    n = net().requires_grad_(False)
+    w = b"ab" * 33
+    b = PacketBinding("b" * 64, "c" * 64, "train", 4, (Window.observe(2, 7, w),))
+    with pytest.raises(ValueError, match="budget"):
+        SegmentRecorder(n, 1, 128, byte_budget=2)
+    r = SegmentRecorder(n, 1, 128, byte_budget=1 << 16)
+    store = list(r.state.values())
+    old = r.host.frontiers
+    with pytest.raises(ValueError):
+        r.record(b, [w[::-1]], byte_limit=1 << 20)
+    assert not r.work and not r.closed
+
+    def injected(*args, **kw):
+        out = old(*args, **kw)
+        if not kw["fresh"]:
+            raise RuntimeError("partial layer write")
+        return out
+
+    r.host.frontiers = injected
+    with pytest.raises(RuntimeError):
+        r.record(b, [w], byte_limit=1 << 20)
+    assert r.closed and not r.state and all(not t.any() for t in store)

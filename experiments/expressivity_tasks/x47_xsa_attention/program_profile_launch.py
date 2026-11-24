@@ -33,6 +33,7 @@ def main():
         "open-cohort": ("s13", 1392),
         "frozen-packets": ("t3", 8192),
         "stream-packets": ("t4", 8192),
+        "segment-packets": ("t6", 32768),
     }
     for name in profiles:
         kinds.add_argument("--" + name, action="store_const", const=name, dest="profile")
@@ -55,6 +56,14 @@ def main():
         return
     info = json.loads((folder / "launch.json").read_text())
     pid = info["pid"]
+    training = kind in ("t1", "t2", "t3", "t4")
+    key, unit = (
+        ("total_targets", "gradient targets")
+        if training
+        else (
+            ("total_frontiers", "published frontiers") if kind == "t6" else ("total_emitted", "emitted bytes")
+        )
+    )
     prev = None
     while not (folder / "released").exists():
         st = procstat(pid)
@@ -92,12 +101,11 @@ def main():
                 if (
                     expected is not None
                     and prog["phase"] == "complete"
-                    and prog["total_targets" if kind in ("t1", "t2", "t3", "t4") else "total_emitted"]
-                    == expected
+                    and prog[key] == expected
                     and int(now["heartbeat"]) > int(initial["heartbeat"])
                 ):
                     (folder / "watch-ack").write_text(
-                        f"observed all {expected} {'gradient targets' if kind in ('t1', 't2', 't3', 't4') else 'emitted bytes'} under renewed live lease\n"
+                        f"observed all {expected} {unit} under renewed live lease\n"
                     )
                 print(obs, flush=True)
                 prev = prog

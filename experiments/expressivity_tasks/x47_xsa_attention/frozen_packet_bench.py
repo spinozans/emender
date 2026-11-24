@@ -74,7 +74,7 @@ def forward(enc, x):
     return torch.cat([enc(chunk.cuda()).cpu() for chunk in x.split(4)])
 
 
-def step(run, name, policy, make_encode, data_set, progress, *, coupled, capture=None):
+def step(run, name, policy, make_encode, data_set, progress, *, coupled, capture=None, capture_scores=False):
     """Identical learner in both processes. Host invocation / packet verification are not policy inputs."""
     start = clock()
     selected, ws, man, data = data_set
@@ -177,10 +177,20 @@ def step(run, name, policy, make_encode, data_set, progress, *, coupled, capture
             if capture is not None:
                 for s, t in st.items():
                     capture("adam." + s, k, t)
+        vectors = torch.stack([d.log_probs.detach() for d in ds])
+        joint = torch.stack([d.log_policy.detach() for d in ds])
+        if capture_scores:
+            for k, z in [
+                ("byte_vectors", vectors),
+                ("joint_scores", joint),
+                ("nll", batch.mean_nll),
+                ("objective", batch.objective),
+            ]:
+                capture("score", k, z)
         checks = dict(
             input_sha=holder["sha"],
-            byte_vectors=tensor_sha(torch.stack([d.log_probs.detach() for d in ds])),
-            joint_scores=tensor_sha(torch.stack([d.log_policy.detach() for d in ds])),
+            byte_vectors=tensor_sha(vectors),
+            joint_scores=tensor_sha(joint),
             events=digest_rows(events(batch.decisions, names)),
             per_document_events=[digest_rows(events([row], names)) for row in batch.decisions],
             dispatch=digest_rows([(names.origin(o), c, tuple(map(names.key, ks))) for o, c, ks in disp]),

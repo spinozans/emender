@@ -122,7 +122,22 @@ class RecurrentHost:
             return result
         return self._piece(arena, slots, ids, prompt)
 
-    def _piece(self, arena, slots, ids, prompt):
+    def frontiers(self, arena, slots, ids, *, fresh):
+        """Every output of a known short causal piece, for a frozen training-feature producer only."""
+        if (
+            not self.segmented_prefill
+            or self.net.training
+            or torch.is_grad_enabled()
+            or torch.is_autocast_enabled(self.device.type)
+            or type(fresh) is not bool
+            or ids.ndim != 2
+            or ids.shape[0] != len(slots)
+            or not 0 < ids.shape[1] <= 64
+        ):
+            raise ValueError("invalid causal recording piece")
+        return self._piece(arena, slots, ids, fresh, all_frontiers=True)
+
+    def _piece(self, arena, slots, ids, prompt, *, all_frontiers=False):
         x = self.net.embed(ids)
         for j, block in enumerate(self.net.blocks):
             exchange = LayerExchange(j, slots, arena, prompt, ids.shape[1], self.stats)
@@ -130,5 +145,5 @@ class RecurrentHost:
             if final is not exchange or not exchange.wrote:
                 raise ValueError("native layer did not return its bound cache")
             x = x + delta
-        h = self.net.norm(x[:, -1])
+        h = self.net.norm(x if all_frontiers else x[:, -1])
         return h, self.net.head(h).float().log_softmax(-1)
