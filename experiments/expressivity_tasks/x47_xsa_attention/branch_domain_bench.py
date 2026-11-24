@@ -141,7 +141,7 @@ class Digests:
         ]
 
 
-def prepare():
+def prepare(*, shifted_targets=False):
     ds = training_data(32)
     rows, ws, man, data = ds
     prod = load(T4 / "identity.json")
@@ -176,7 +176,7 @@ def prepare():
         observed32_sha=[sha256(w[:32]).hexdigest() for w in ws],
         split=b.split,
     )
-    return (rows, [w[:-1] for w in ws], packet, head, policy), man, identity
+    return (rows, ws if shifted_targets else [w[:-1] for w in ws], packet, head, policy), man, identity
 
 
 def high_water(pid):
