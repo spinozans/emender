@@ -49,6 +49,8 @@ class _Window:
         self.t = 0
         self.depth = 0
         self.request = None
+        if word is None:  # a current-frontier observer has no future window or labels
+            return
         self.length = len(word) - 1
         schema = tuple(
             (
@@ -230,6 +232,51 @@ class _Observer:
                 self.origins,
                 tuple(tuple(tuple(byte) for byte in doc) for doc in self.out),
             )
+
+
+class FrontierChoices(_Observer):
+    """One synchronous, already observed frontier. Same request/result checks as the full control tape."""
+
+    def __init__(self, sessions, expected=None):
+        self.rows = [_Window(s, None) for s in sessions]
+        self.index = {s.id: i for i, s in enumerate(sessions)}
+        self.visible = tuple(s.visible for s in sessions)
+        if (
+            not sessions
+            or len(self.index) != len(sessions)
+            or any(s.pending or not s.visible for s in sessions)
+        ):
+            raise ValueError("current distinct unscored frontiers required")
+        self.expected = expected
+        self.out = [[[]] for _ in sessions] if expected is None else None
+        if expected is not None and (
+            len(expected) != len(sessions)
+            or any(not 0 < len(v) <= s.limits.steps for v, s in zip(expected, sessions, strict=True))
+        ):
+            raise ValueError("invalid one-frontier choices")
+
+    def _here(self, s, step):
+        i = self.index[s.id]
+        r = self.rows[i]
+        if (
+            r.s is not s
+            or s.visible != self.visible[i]
+            or r.t
+            or r.depth != step
+            or not 0 <= step < s.limits.steps
+            or (self.expected is not None and step >= len(self.expected[i]))
+        ):
+            raise ValueError("stale current-frontier instruction")
+        return i, r, None if self.expected is None else self.expected[i][step]
+
+    def finish(self):
+        if any(
+            r.t != 1 or r.depth or r.request is not None or not r.s.pending or r.s.visible != v
+            for r, v in zip(self.rows, self.visible, strict=True)
+        ):
+            raise ValueError("incomplete one-frontier execution")
+        if self.out is not None:
+            return tuple(tuple(doc[0]) for doc in self.out)
 
 
 def capture_routes(selector, encode, sessions, windows, *, authority, max_steps, generator):

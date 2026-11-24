@@ -100,6 +100,10 @@ class ScopedRecords:
             self._revoke()
             raise
 
+    def check(self):
+        """Validate this same synchronous admission without issuing a native request."""
+        self._check()
+
     def readers(self):
         self._check()
         # Do not close over `op` or `op.read_many`: the returned Readers must not
