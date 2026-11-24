@@ -37,7 +37,7 @@ def nodes():
 
 def proof(lines):
     ns = nodes()
-    passed = [s.split()[0] for s in lines if " PASSED " in s]
+    passed = [s.rsplit(" PASSED [", 1)[0] for s in lines if " PASSED [" in s]
     check(
         len(passed) == len(ns)
         and set(passed) == set(ns)
