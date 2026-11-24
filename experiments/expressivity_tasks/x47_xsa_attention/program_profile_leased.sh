@@ -11,6 +11,7 @@ extra=(); kind=${2:-p1}; case "$kind" in
   s4) cap=360; gate=67; module=large_host_bench; export PYTORCH_ALLOC_CONF=expandable_segments:True PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True;;
   s5) cap=260; gate=69; module=host_graph_bench; export PYTORCH_ALLOC_CONF=expandable_segments:True PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True;;
   s6) cap=120; gate=72; module=resident_host_check; export PYTORCH_ALLOC_CONF=expandable_segments:True PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True;;
+  s7) cap=240; gate=74; module=wide_host_bench; export PYTORCH_ALLOC_CONF=expandable_segments:True PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True;;
   *) exit 2;;
 esac
 root=output/memory-program-$kind; dir=$root/attempt${1:?attempt required}; D=experiments/expressivity_tasks/x47_xsa_attention

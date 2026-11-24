@@ -21,11 +21,13 @@ def main():
     kinds.add_argument("--large", action="store_true", help="S4 retained 150M GDN2 host")
     kinds.add_argument("--graph", action="store_true", help="S5 static retained host step")
     kinds.add_argument("--resident", action="store_true", help="S6 bounded resident host churn")
+    kinds.add_argument("--wide", action="store_true", help="S7 function-preserving wide shape test")
     args = parser.parse_args()
     kind = next(
         (
             k
             for flag, k in (
+                (args.wide, "s7"),
                 (args.resident, "s6"),
                 (args.graph, "s5"),
                 (args.large, "s4"),
@@ -38,7 +40,9 @@ def main():
         ),
         "p1",
     )
-    expected = {"s1": 17280, "s2": 13056, "s3": 13056, "s4": 8704, "s5": 8704, "s6": 2968}.get(kind)
+    expected = {"s1": 17280, "s2": 13056, "s3": 13056, "s4": 8704, "s5": 8704, "s6": 2968, "s7": 8704}.get(
+        kind
+    )
     folder = Path(f"output/memory-program-{kind}") / f"attempt{args.attempt}"
     if args.action == "launch":
         folder.mkdir(exist_ok=False)
