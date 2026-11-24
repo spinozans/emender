@@ -413,7 +413,8 @@ def measure(
             acknowledged_during_positional_worker=native_overlap,
             position_worker_ns=sum(z - a for a, z in native_intervals),
         )
-        dump(run / (cell + ".json"), result)
+    result["lifetime_ns"] = clock() - begin_setup
+    dump(run / (cell + ".json"), result)
     print(
         f"{cell}: {total} bytes {result['rate']:.1f}/s p99={result['interbyte']['p99_ms']:.1f}ms", flush=True
     )

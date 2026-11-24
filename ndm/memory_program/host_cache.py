@@ -30,9 +30,11 @@ class CachedByteHost:
     CUDA device faults need process teardown, not reuse. No gradients or cross-session persistence.
     """
 
-    def __init__(self, backend, capacity, context, byte_budget):
+    def __init__(self, backend, capacity, context, byte_budget, *, reserve=0):
         if (
             any(type(n) is not int or n < 1 for n in (capacity, context, byte_budget))
+            or type(reserve) is not int
+            or reserve < 0
             or context > backend.max_context
         ):
             raise ValueError("invalid host capacity/context")
@@ -40,15 +42,16 @@ class CachedByteHost:
         self.device = backend.device
         self.context = context
         self.capacity = capacity
+        self.reserve = reserve  # charged private rows; never admissible handles
         spec = dict(
             backend.spec(context), hidden=((backend.width,), torch.float32), base=((256,), torch.float32)
         )
-        needed = capacity * sum(prod(shape) * dtype.itemsize for shape, dtype in spec.values())
+        needed = (capacity + reserve) * sum(prod(shape) * dtype.itemsize for shape, dtype in spec.values())
         if needed > byte_budget:
             raise ValueError(f"host tensor byte budget exceeded ({needed} > {byte_budget})")
         self.tensor_bytes = needed
         self.slots = {
-            k: torch.zeros((capacity, *shape), device=self.device, dtype=dtype)
+            k: torch.zeros((capacity + reserve, *shape), device=self.device, dtype=dtype)
             for k, (shape, dtype) in spec.items()
         }
         self._bound = [None] * capacity
@@ -56,6 +59,10 @@ class CachedByteHost:
         self._generation = 0
         self._stamp = self.stamp()
         self.stats = Counter()
+
+    @property
+    def empty(self):
+        return all(h is None for h in self._bound)
 
     def stamp(self):
         return tuple((id(p), p._version, p.dtype, p.device) for p in self.net.parameters())

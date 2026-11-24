@@ -179,15 +179,16 @@ def bare(run, net, host_cls, block, ix, ws, prior, label):
             statuses={},
             position_worker_ns=0,
         )
-        dump(run / (cell + ".json"), result)
-        progress("cell-done")
-        print(f"{cell}: {total} bytes {result['rate']:.1f}/s", flush=True)
-        return total
     finally:
         host.clear()
+    result["lifetime_ns"] = clock() - start_setup
+    dump(run / (cell + ".json"), result)
+    progress("cell-done")
+    print(f"{cell}: {total} bytes {result['rate']:.1f}/s", flush=True)
+    return total
 
 
-def main(run):
+def prepare_large(run):
     # prepare verifies the entire P2 controller, panel and mount identity, no optimizer/eval.
     # The historical loader checks the allocator snapshot, not an environment spelling.
     # Apply the exact registered native-allocator option before any model allocation.
@@ -235,6 +236,11 @@ def main(run):
     idn["controller_training_base_sha"] = idn.pop("base_sha")
     idn.update(generation_base=meta, generated_length=LENGTH)
     dump(run / "identity.json", idn)
+    return net, eager, fused, selected, windows, manifest
+
+
+def main(run):
+    net, eager, fused, selected, windows, manifest = prepare_large(run)
     t0 = clock()
     checks = check(net)
     torch.cuda.synchronize()
