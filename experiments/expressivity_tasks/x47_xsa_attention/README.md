@@ -16,4 +16,4 @@ W2: [current-byte join protocol](W2_PROTOCOL.md) and [delayed cue, concurrent br
 
 W3: [natural all-byte protocol](W3_PROTOCOL.md) and [4.19M-target Pile training, P100 branch pages and the development veto](RESULT_W3_NATURAL.md).
 
-**Generic platform, separate from W3:** [instruction/operand policy, memory runtime and qualification](../../../docs/LEARNED_MEMORY_PROGRAMS.md). The [C14/P100 wiring check](memory_program_check.py) uses no W3 join features and no held-out bytes.
+**Generic platform, separate from W3:** [instruction/operand policy, memory runtime and qualification](../../../docs/LEARNED_MEMORY_PROGRAMS.md). The [C14/P100 wiring check](memory_program_check.py) uses no W3 join features and no held-out bytes. The [sampled training profile](RESULT_MEMORY_PROGRAM_PROFILE.md) adds real span readers, batches conditional choices and measures the path through delayed writes and backward. The cost gate vetoed the quality comparison.
