@@ -40,7 +40,9 @@ def audit(root=ROOT):
     src = load(HERE / "receipts/memory-program-t4/attempt1/identity.json")
     ref = (root / "gated-ref").read_text().strip()
     ix = load(root / "identity.json")
-    done = load(root / "complete.json")
+    stopped = not (root / "complete.json").is_file()
+    labels = LABELS[:2] if stopped else LABELS
+    done = None if stopped else load(root / "complete.json")
     prog = load(root / "progress.json")
     ctx = ix["context"]
     auth = hashlib.sha256(
@@ -74,17 +76,16 @@ def audit(root=ROOT):
         "unbound CPU/feature/physical source",
     )
     require(
-        not done["cuda_initialized"]
-        and done["card_s"] == 0
+        (stopped or (not done["cuda_initialized"] and done["card_s"] == 0))
         and prev["cumulative_x47_upper"] == 1324
         and prev["remaining_s"] == 476
         and prog["pid"] == ix["pid"]
-        and prog["pass_name"] == LABELS[-1]
+        and prog["pass_name"] == labels[-1]
         and prog["targets"] == 4096,
         "wrong device/work",
     )
-    cells = [load(root / (n + ".json")) for n in LABELS]
-    cap, live, fx, post, fxpost, ctr = cells
+    cells = [load(root / (n + ".json")) for n in labels]
+    cap, live = cells[:2]
     c = live["checks"]
     orig = ix["initial"]
     metrics = {}
@@ -100,7 +101,7 @@ def audit(root=ROOT):
         and work(live) == work(old),
         "not the same strict initial on-policy step",
     )
-    for name, s in zip(LABELS, cells, strict=True):
+    for name, s in zip(labels, cells, strict=True):
         require(
             s["targets"] == 4096 and s["optimizer_steps"] == int(name in ("full-update", "fixed-update")),
             "wrong updates/exposure",
@@ -133,9 +134,9 @@ def audit(root=ROOT):
                 "incomplete verified trace",
             )
             require(
-                (s["before"] != s["after"]) == (s is fx)
-                and (s["writer_before"] != s["writer_after"]) == (s is fx)
-                and (s["pathwise_writer_grad"] > 0) == (s is fx)
+                (s["before"] != s["after"]) == (name == "fixed-update")
+                and (s["writer_before"] != s["writer_after"]) == (name == "fixed-update")
+                and (s["pathwise_writer_grad"] > 0) == (name == "fixed-update")
                 and not PURE.intersection(s["used"]),
                 "unexpected value or route adjoint",
             )
@@ -166,6 +167,54 @@ def audit(root=ROOT):
             dispatches=s["dispatches"],
             nll=s["nll"],
         )
+    if stopped:
+        exit_info = load(root / "exit.json")
+        require(
+            prog["phase"] == "updated"
+            and prog["targets"] == 4096
+            and exit_info["rc"] == 1
+            and exit_info["new_card_leases"] == 0
+            and exit_info["error"]
+            == (root / "run.log").read_text().strip().splitlines()[-1]
+            == "ValueError: frozen selector did not reproduce the initial live computation"
+            and all(not (root / (n + ".json")).exists() for n in LABELS[2:])
+            and cap["before"] == orig
+            and cap["vectors"] != c["byte_vectors"]
+            and cap["joint"] == c["joint_scores"]
+            and cap["nll_sha"] == c["nll"]
+            and cap["nll"] == live["nll"]
+            and cap["per_document_events"] == c["per_document_events"]
+            and cap["dispatch_sha"] == c["dispatch"]
+            and work(cap) == work(live),
+            "not the recorded pre-replay byte-vector failure",
+        )
+        return dict(
+            ref=ref,
+            qualified=False,
+            disposition=exit_info["error"],
+            distinct_train_positions=4096,
+            scored_targets=sum(s["targets"] for s in cells),
+            independent_updates=1,
+            fixed_route_updates=0,
+            host_updates=0,
+            forced_passes=0,
+            reported_elapsed_s=exit_info["reported_elapsed_s"],
+            card_s=0,
+            cumulative_x47_upper=prev["cumulative_x47_upper"],
+            remaining_s=prev["remaining_s"],
+            same_per_document_events=32,
+            same_dispatch=True,
+            same_joint_scores=True,
+            same_scalar_nll=True,
+            same_byte_vectors=False,
+            same_as_t5_strict_update=True,
+            vector_difference_elements=None,
+            vector_difference_max_abs=None,
+            metrics=metrics,
+            capture=cap["tape"],
+            quality_tested=False,
+        )
+    fx, post, fxpost, ctr = cells[2:]
     require(
         fx["before"] == cap["before"] == orig
         and fx["vectors"] == cap["vectors"] == c["byte_vectors"]
