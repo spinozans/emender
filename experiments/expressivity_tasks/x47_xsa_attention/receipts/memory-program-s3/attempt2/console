@@ -1,0 +1,24 @@
+gpu_lease: granted GPUs: 0 (pid 1248765)
+[pin-autotune] pinned mode: 18 kernels / 30 (name,key) configs from registry (set NDM_PIN_TRITON_AUTOTUNE=0 to restore sweep)
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/erikg/emender/experiments/expressivity_tasks/x47_xsa_attention/cached_host_bench.py", line 170, in <module>
+    main(p.parse_args().run)
+  File "/home/erikg/emender/experiments/expressivity_tasks/x47_xsa_attention/cached_host_bench.py", line 136, in main
+    checks = check_cache(net)
+             ^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/.venv/lib/python3.12/site-packages/torch/utils/_contextlib.py", line 120, in decorate_context
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/experiments/expressivity_tasks/x47_xsa_attention/cached_host_check.py", line 37, in check_cache
+    compare(a.prefill(ss, words), [0, 1, 2])
+  File "/home/erikg/emender/experiments/expressivity_tasks/x47_xsa_attention/cached_host_check.py", line 33, in compare
+    torch.testing.assert_close(x, y, atol=5e-5, rtol=2e-5)
+  File "/home/erikg/emender/.venv/lib/python3.12/site-packages/torch/testing/_comparison.py", line 1589, in assert_close
+    raise error_metas[0].to_error(msg)
+AssertionError: Tensor-likes are not close!
+
+Mismatched elements: 165 / 256 (64.5%)
+Greatest absolute difference: 0.00045800209045410156 at index (149,) (up to 5e-05 allowed)
+Greatest relative difference: 0.518263041973114 at index (17,) (up to 2e-05 allowed)
