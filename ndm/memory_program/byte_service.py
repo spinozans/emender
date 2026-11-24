@@ -18,7 +18,7 @@ import numpy as np
 import torch
 from .runtime import Limits, Session
 from .machine import Decision
-from .serving import place_inputs
+from .serving import place_inputs, serve_ready
 
 
 class CapacityError(RuntimeError):
@@ -123,10 +123,11 @@ class ByteService:
         self._clients = {}
         self._generation = 0
         self.closed = False
+        self._driving = self._faulted = False
         self.work = Counter()
 
     def _guard(self):
-        if self.closed or get_ident() != self._thread or torch.is_grad_enabled():
+        if self.closed or self._faulted or get_ident() != self._thread or torch.is_grad_enabled():
             raise ValueError("closed or foreign service owner/inference context")
 
     @property
@@ -172,7 +173,10 @@ class ByteService:
                 self.work["admissions"] += 1
                 return t
         except BaseException:
-            self._shutdown()
+            if self._driving:
+                self._faulted = True  # the driving task joins its immutable worker before shutdown
+            else:
+                self._shutdown()
             raise
 
     def _select(self, tickets):
@@ -208,7 +212,47 @@ class ByteService:
                 order[i] = (h, p)
         return tuple(torch.stack(xs) for xs in zip(*order, strict=True))
 
-    def step(self, tickets, *, trace=False):
+    def _policy_packet(self, h, base):
+        h = self.features(h)
+        dev = self.policy.embed.weight.device
+        other = h.device != dev
+        start = perf_counter_ns()
+        h, base = place_inputs(h, base, width=self.policy.host.in_features, device=dev)
+        if other:
+            self.work["transfer_batches"] += 1
+            self.work["transfer_bytes"] += (h.numel() + base.numel()) * 4
+            self.work["blocking_transfer_ns"] += perf_counter_ns() - start
+        return h, base
+
+    def _ack(self, ts, cs, ds, lp, trace):
+        if self.policy is not None and any(
+            d.session_id != c.session.id
+            or d.visible != c.session.visible
+            or d.mode != self.mode
+            or not c.session.pending
+            for c, d in zip(cs, ds, strict=True)
+        ):
+            raise ValueError("unbound decision")
+        if lp.shape != (len(cs), 256) or lp.dtype != torch.float32:
+            raise ValueError("bad output packet")
+        ok = lp.isfinite().all(1) & (lp.logsumexp(1).abs() < 5e-5)
+        raw = torch.stack([lp.argmax(1), ok.long()], 1).tolist()
+        if not all(v for _, v in raw):
+            raise ValueError("invalid byte distribution")
+        replies = []
+        for t, c, (b, _), d in zip(ts, cs, raw, ds, strict=True):
+            visible = c.session.visible
+            c.session.observe(bytes([b]))
+            c.last = b
+            c.sent += 1
+            replies.append(Reply(t, b, visible, d if trace else None))
+        self.work["acknowledged"] += len(replies)
+        self.work["batches"] += 1
+        return replies
+
+    def step(self, tickets, *, trace=False, on_lookup=None):
+        if self._driving:
+            raise ValueError("open driver owns the active tickets")
         ts, cs = self._select(tickets)
         if any(c.sent >= c.limit for c in cs):
             raise ValueError("exhausted response limit")
@@ -222,15 +266,7 @@ class ByteService:
             if self.direct is not None:
                 lp = self.direct([c.attachment for c in cs], base)
             else:
-                h = self.features(h)
-                dev = self.policy.embed.weight.device
-                start = perf_counter_ns()
-                other = h.device != dev
-                h, base = place_inputs(h, base, width=self.policy.host.in_features, device=dev)
-                if other:
-                    self.work["transfer_batches"] += 1
-                    self.work["transfer_bytes"] += (h.numel() + base.numel()) * 4
-                    self.work["blocking_transfer_ns"] += perf_counter_ns() - start
+                h, base = self._policy_packet(h, base)
                 # Fresh memo each call. No retired client's page/label can survive in a server-global runner.
                 ds = self.policy.batch_runner()(
                     [c.session for c in cs],
@@ -238,36 +274,79 @@ class ByteService:
                     base,
                     mode=self.mode,
                     generator=self.noise if self.mode == "sample" else None,
+                    on_lookup=on_lookup,
                 )
-                if any(
-                    d.session_id != c.session.id
-                    or d.visible != c.session.visible
-                    or d.mode != self.mode
-                    or not c.session.pending
-                    for c, d in zip(cs, ds, strict=True)
-                ):
-                    raise ValueError("unbound decision")
                 lp = torch.stack([d.log_probs for d in ds])
-            if lp.shape != (len(cs), 256) or lp.dtype != torch.float32:
-                raise ValueError("bad output packet")
-            ok = lp.isfinite().all(1) & (lp.logsumexp(1).abs() < 5e-5)
-            raw = torch.stack([lp.argmax(1), ok.long()], 1).tolist()
-            if not all(v for _, v in raw):
-                raise ValueError("invalid byte distribution")
-            replies = []
-            for t, c, (b, _), d in zip(ts, cs, raw, ds, strict=True):
-                visible = c.session.visible
-                c.session.observe(bytes([b]))
-                c.last = b
-                c.sent += 1
-                replies.append(Reply(t, b, visible, d if trace else None))
-            self.work["acknowledged"] += len(replies)
-            self.work["batches"] += 1
-            return replies
+            return self._ack(ts, cs, ds, lp, trace)
         except BaseException:
             # Some host writes / native appends may already have happened; never continue an uncertain tick.
             self._shutdown()
             raise
+
+    async def drive(self, tickets, on_batch, on_retire, *, offload=(), on_lookup=None, trace=False):
+        """Drive an async iterable of admitted tickets. on_batch(replies) may return tickets to stop.
+
+        on_retire(tickets) is notified after release. Only the owner may admit during this loop;
+        close/step/release are exclusive. Normal early stop is at a delivery boundary. Canceling
+        the whole drive is a fatal drain, not a promise to cancel an already issued native walk.
+        """
+        self._guard()
+        if self._driving or self.policy is None or self.policy._stamp() != self._stamp:
+            raise ValueError("open drive requires one fixed workbench owner")
+        stopping = set()
+        self._driving = True
+
+        async def arrivals():
+            async for t in tickets:
+                _, (c,) = self._select((t,))
+                yield t, c.session, c.limit - c.sent
+
+        def inputs(ts):
+            _, cs = self._select(ts)
+            if self.policy._stamp() != self._stamp or any(
+                c.sent >= c.limit or c.session.pending or c.session.visible != c.origin + c.sent for c in cs
+            ):
+                raise ValueError("invalid open host frontier")
+            return self._policy_packet(*self._inputs(cs))
+
+        def deliver(ts, ds):
+            _, cs = self._select(ts)
+            replies = self._ack(ts, cs, ds, torch.stack([d.log_probs for d in ds]), trace)
+            done = set(on_batch(replies) or ())
+            if not done.issubset(ts):
+                raise ValueError("cannot retire another in-flight client")
+            stopping.update(done)
+
+        def retire(ts):
+            self._release(ts)
+            stopping.difference_update(ts)
+            on_retire(ts)
+
+        try:
+            stats = await serve_ready(
+                self.policy,
+                (),
+                self.arena.context,
+                inputs,
+                deliver,
+                mode=self.mode,
+                generator=self.noise if self.mode == "sample" else None,
+                offload=offload,
+                cohort=True,
+                on_lookup=on_lookup,
+                arrivals=arrivals(),
+                capacity=self.arena.capacity,
+                retire=retire,
+                finished=stopping.__contains__,
+            )
+            if self._clients or self._faulted:
+                raise ValueError("unserved or faulted intake")
+            return stats
+        except BaseException:
+            self._shutdown()
+            raise
+        finally:
+            self._driving = False
 
     def _discard(self, t):
         c = self._clients.pop(t)
@@ -283,13 +362,21 @@ class ByteService:
         self.work["closed_bindings"] += 1
 
     def release(self, tickets):
+        if self._driving:
+            raise ValueError("open driver owns the active tickets")
+        self._release(tickets)
+
+    def _release(self, tickets):
         ts, cs = self._select(tickets)
         try:
             self.arena.release([c.host for c in cs])
             for t in ts:
                 self._discard(t)
         except BaseException:
-            self._shutdown()
+            if self._driving:
+                self._faulted = True
+            else:
+                self._shutdown()
             raise
 
     def _shutdown(self):
@@ -300,6 +387,8 @@ class ByteService:
             self.arena.clear()
 
     def close(self):
+        if self._driving:
+            raise ValueError("drain the open driver before closing")
         if self.closed:
             return
         self._guard()

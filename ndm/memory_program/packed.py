@@ -459,7 +459,16 @@ class PackedMemoryPolicy(MemoryPolicy):
         return partial(self, _memo=self._memo())
 
     def forward(
-        self, sessions, hidden, base_logits, *, mode="greedy", replay=None, generator=None, _memo=None
+        self,
+        sessions,
+        hidden,
+        base_logits,
+        *,
+        mode="greedy",
+        replay=None,
+        generator=None,
+        _memo=None,
+        on_lookup=None,
     ):
         if (
             self.embed.weight.dtype != torch.float32
@@ -479,4 +488,5 @@ class PackedMemoryPolicy(MemoryPolicy):
             replay=replay,
             generator=generator,
             planner=planner,
+            on_lookup=on_lookup,
         )

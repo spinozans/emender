@@ -11,7 +11,7 @@ from .memory_program_mounts import ArchiveRecords, LiveRecords
 
 
 class ServingDomain:
-    def __init__(self, manifest, model, limits):
+    def __init__(self, manifest, model, limits, *, bank_type=MaterializedBranches):
         self.stack = ExitStack()
         self.closed = False
         self.limits = limits
@@ -27,7 +27,7 @@ class ServingDomain:
             self.stack.callback(self.pages.close)
             if (self.pages.exe_sha, self.pages.desc.version) != (manifest["exe_sha"], manifest["mount"]):
                 raise ValueError("changed authoritatively bound P100 mount")
-            self.bank = MaterializedBranches("P100", self.pages.desc.version, self.pages, scope="whole")
+            self.bank = bank_type("P100", self.pages.desc.version, self.pages, scope="whole")
             conf = json.loads((HERE / "b1_mounts.json").read_text())["P100"]
             self.record = ArchiveRecords(
                 self.pages.desc, conf["files"][1], scope="whole", encode=self.encode, branches=self.bank

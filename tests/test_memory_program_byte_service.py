@@ -140,3 +140,97 @@ def test_real_cpu_policy_call_drops_private_state_and_rejects_changed_controller
     with pytest.raises(ValueError, match="changed service policy"):
         e.step([y])
     assert e.closed and a.empty and not e.noise.tables and closed == ["priv", "second"]
+
+
+@pytest.mark.parametrize("fail", [False, True])
+@torch.no_grad()
+def test_open_intake_while_chosen_native_read_is_blocked_and_drain_on_error(fail):
+    import asyncio
+    from threading import Event
+    from ndm.memory_program import branch_reader
+
+    async def witness():
+        a = arena()
+        p = PackedMemoryPolicy(4, dim=8, heads=2).eval()
+        e = ByteService(a, policy=p, mode="greedy")
+        loop = asyncio.get_running_loop()
+        started = asyncio.Event()
+        available = asyncio.Event()
+        unblock = Event()
+        done = Event()
+        closed = []
+        returned = []
+        names = {}
+
+        def hist(keys):
+            assert keys == (b"s",)
+            loop.call_soon_threadsafe(started.set)
+            assert unblock.wait(5), "intake or replacement stalled"
+            done.set()
+            return [[0] * 257]
+
+        r = branch_reader("shared", "stable", hist)
+
+        @contextmanager
+        def private():
+            try:
+                yield Session([r], session_id="slow"), None
+            finally:
+                assert done.is_set(), "discarded before draining a native read"
+                closed.append("slow")
+
+        async def intake():
+            t = e.admit(b"s", private, limit=1, row_id=0)
+            names[t] = "slow"
+            yield t
+            await asyncio.wait_for(started.wait(), 3)
+            for i, tag in enumerate(("peer", "new")):
+                if i:
+                    await asyncio.wait_for(available.wait(), 3)
+                t = e.admit(b"pq", binding(tag, closed), limit=5, row_id=1 + i)
+                names[t] = tag
+                yield t
+
+        def ack(replies):
+            stop = []
+            for x in replies:
+                tag = names[x.ticket]
+                returned.append(tag)
+                if tag != "slow":
+                    assert started.is_set() and not done.is_set()
+                    if returned.count(tag) == 2:
+                        if fail:
+                            unblock.set()
+                            raise RuntimeError("owner delivery failed")
+                        stop.append(x.ticket)
+            return stop
+
+        def reap(ts):
+            for t in ts:
+                tag = names[t]
+                assert tag in closed
+                if tag == "peer":
+                    available.set()
+                if tag == "new":
+                    unblock.set()
+
+        if fail:
+            with pytest.raises(ExceptionGroup, match="TaskGroup") as err:
+                await e.drive(intake(), ack, reap, offload=[r])
+            assert (
+                "owner delivery failed" in repr(err.value)
+                and e.closed
+                and returned == ["peer"] * 2
+                and set(closed) == {"peer", "slow"}
+            )
+        else:
+            stats = await e.drive(intake(), ack, reap, offload=[r])
+            assert (
+                stats["emits"] == 5
+                and returned == ["peer"] * 2 + ["new"] * 2 + ["slow"]
+                and closed == ["peer", "new", "slow"]
+            )
+        assert done.is_set() and a.empty and not e.ready and not e.noise.tables
+        e.close()
+
+    asyncio.run(witness())

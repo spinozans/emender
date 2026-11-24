@@ -30,6 +30,7 @@ def main():
         "width-cover": ("s11", 5280),
         "arrivals": ("s12", 2160),
         "sparse-clock": ("t2", 9216),
+        "open-cohort": ("s13", 1392),
     }
     for name in profiles:
         kinds.add_argument("--" + name, action="store_const", const=name, dest="profile")

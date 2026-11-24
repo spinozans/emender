@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 from math import isfinite
+from time import perf_counter_ns
 
 import torch
 
@@ -45,7 +46,9 @@ class Views:
         return self.cache[id(p)]
 
 
-def predict_many(policy, sessions, hidden, base_logits, *, mode, replay, generator, planner=None):
+def predict_many(
+    policy, sessions, hidden, base_logits, *, mode, replay, generator, planner=None, on_lookup=None
+):
     batch = len(sessions)
     if not batch or len({s.id for s in sessions}) != batch:
         raise ValueError("one distinct session per batch row")
@@ -103,10 +106,23 @@ def predict_many(policy, sessions, hidden, base_logits, *, mode, replay, generat
         # Issue ONLY sampled/greedy reads. Equal text in unrelated capabilities never coalesces.
         for (reader, cap), table in groups.items():
             keys = tuple(table)
+            if on_lookup is not None:
+                begin = perf_counter_ns()
             for pos in range(0, len(keys), reader.batch_limit):
                 chunk = keys[pos : pos + reader.batch_limit]
                 replies = reader.read_many(chunk, cap)
                 table.update(zip(chunk, replies, strict=True))
+            if on_lookup is not None and keys:
+                on_lookup(
+                    reader,
+                    begin,
+                    perf_counter_ns(),
+                    [
+                        (sessions[i].id, ks)
+                        for i, (group, ks) in routes.items()
+                        if group == (reader, cap) and ks
+                    ],
+                )
 
         emitted = {}
         if planner is not None:

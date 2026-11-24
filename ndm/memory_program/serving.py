@@ -1,4 +1,4 @@
-"""Bounded, closed-load ready scheduler. One continuation per session, one main policy/device lane.
+"""Bounded ready scheduler for fixed cohorts or an owned live intake. One continuation per session, one main policy/device lane.
 
 Only explicitly registered immutable, CPU-only readers can leave the main thread. An emitted
 response is committed independently of other clients; an un-emitted frame never commits on error.
@@ -94,12 +94,13 @@ def _resolve(reader, cap, items, background):
 class _Queue:
     """Each actor can enqueue at most one item; a callback batches compatible ready actors."""
 
-    def __init__(self, dispatch, offload, pool, on_io):
+    def __init__(self, dispatch, offload, pool, on_io, on_lookup=None):
         self.loop = asyncio.get_running_loop()
         self.dispatch = dispatch
         self.offload = offload
         self.pool = pool
         self.on_io = on_io
+        self.on_lookup = on_lookup
         self.groups = {}
         self.failed = None
 
@@ -135,6 +136,8 @@ class _Queue:
 
         def read_done(result):
             table, start, end = result
+            if self.on_lookup is not None:
+                self.on_lookup(key[1], start, end, items)
             if self.on_io is not None:
                 self.on_io(key[1], start, end, [i for i, _ in items])
             finish([table] * len(fs))
@@ -187,7 +190,7 @@ class _CohortQueue(_Queue):
             kind = key[0]
             if kind == "lookup" and key[1] in self.offload:
                 return (0, 0)
-            if kind in ("lookup", "deliver"):
+            if kind in ("lookup", "deliver", "retire"):
                 return (1, 0)
             if kind == "choose":
                 return (2, key[1])
@@ -211,18 +214,40 @@ async def serve_ready(
     generator=None,
     replay=None,
     on_io=None,
+    on_lookup=None,
     cohort=False,
+    arrivals=None,
+    capacity=None,
+    retire=None,
+    finished=None,
 ):
     """inputs(ids) supplies current causal [B,H],[B,256]; deliver(ids, decisions) must observe one byte.
 
     Both callbacks and all tensor operations run on the calling thread. Choose a single model/grad
     context for the whole call. No concurrent mutation of this model or these sessions. Small fixed
     replays with grad enabled qualify the engine; a serving application normally uses no_grad().
+    Alternatively an owner supplies arrivals (async iterable of key, Session, response limit),
+    capacity and retire(keys), and no initial sessions or replay. The owner controls admission;
+    once delivered, finished(key) may request byte-boundary retirement. The worker is joined
+    before returning, even on an exception; arrivals do not give it any private live capabilities.
     """
     n = len(sessions)
     slow = frozenset(offload)
+    dynamic = arrivals is not None
+    if dynamic and (
+        n
+        or replay is not None
+        or type(capacity) is not int
+        or capacity < 1
+        or retire is None
+        or torch.is_grad_enabled()
+    ):
+        raise ValueError("invalid dynamic intake/grad context")
+    if not dynamic and any(x is not None for x in (capacity, retire, finished)):
+        raise ValueError("retirement requires dynamic intake")
+    active = {}
     if (
-        n < 1
+        (not dynamic and n < 1)
         or len({s.id for s in sessions}) != n
         or type(horizon) is not int
         or horizon < 1
@@ -235,7 +260,7 @@ async def serve_ready(
         raise ValueError("bad service replay")
     if (
         any(s.pending for s in sessions)
-        or not slow.issubset({r for s in sessions for r in s.readers})
+        or (not dynamic and not slow.issubset({r for s in sessions for r in s.readers}))
         or any(r.watermark is not None for r in slow)
     ):
         raise ValueError("unavailable session or unsafe offload binding")
@@ -249,6 +274,14 @@ async def serve_ready(
     def dispatch(key, items):
         tag = key[0]
         stats[tag + "_batches"] += 1
+        if tag == "retire":
+            # The issuing byte coroutine has returned. No private scratch or in-flight
+            # lookup may use the retired admission, even if a different client is parked.
+            for key in items:
+                del active[key]
+            memo["labels"].ids.clear()
+            retire(list(items))
+            return [None] * len(items)
         if tag == "inputs":
             h, b = inputs(list(items))
             if (
@@ -291,10 +324,9 @@ async def serve_ready(
             (inst, lp, x, emitted.get(i)) for i, ((inst, lp), x) in enumerate(zip(choices, h, strict=True))
         ]
 
-    async def stream(i):
-        s = sessions[i]
+    async def stream(i, s, limit):
         saved = {}
-        for t in range(horizon):
+        for t in range(limit):
             before = s.visible
             f = Frame(s)
             get = Views(policy)
@@ -348,6 +380,8 @@ async def serve_ready(
                     await queue.call(("deliver",), (i, d))
                     if s.visible != before + 1 or s.pending:
                         raise ValueError("deliver must observe exactly one byte")
+                    if finished is not None and finished(i):
+                        return
                     break
                 try:
                     if inst.op == "LOOKUP":
@@ -371,11 +405,29 @@ async def serve_ready(
             else:
                 raise ValueError("no service emit")
 
+    async def lifetime(key, s, limit):
+        await stream(key, s, limit)
+        await queue.call(("retire",), key)
+
     # The worker owns at most one active native position call. All submitted work is drained
     # before returning to the owner of the descriptors, including on provider/task failure.
     with ThreadPoolExecutor(max_workers=1, thread_name_prefix="immutable-memory-read") as pool:
-        queue = (_CohortQueue if cohort else _Queue)(dispatch, slow, pool, on_io)
+        queue = (_CohortQueue if cohort else _Queue)(dispatch, slow, pool, on_io, on_lookup)
         async with asyncio.TaskGroup() as group:
-            for i in range(n):
-                group.create_task(stream(i))
+            if dynamic:
+                async for key, s, limit in arrivals:
+                    if (
+                        len(active) >= capacity
+                        or key in active
+                        or any(v.id == s.id for v in active.values())
+                        or s.pending
+                        or type(limit) is not int
+                        or not 1 <= limit <= horizon
+                    ):
+                        raise ValueError("invalid dynamic client binding or capacity")
+                    active[key] = s
+                    group.create_task(lifetime(key, s, limit))
+            else:
+                for i, s in enumerate(sessions):
+                    group.create_task(stream(i, s, horizon))
     return dict(stats)
