@@ -1,0 +1,15 @@
+gpu_lease: granted GPUs: 0 (pid 1274838)
+[pin-autotune] pinned mode: 18 kernels / 30 (name,key) configs from registry (set NDM_PIN_TRITON_AUTOTUNE=0 to restore sweep)
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/erikg/emender/experiments/expressivity_tasks/x47_xsa_attention/large_host_bench.py", line 266, in <module>
+    main(p.parse_args().run)
+  File "/home/erikg/emender/experiments/expressivity_tasks/x47_xsa_attention/large_host_bench.py", line 199, in main
+    outer, _, _ = build_gdn2(3401)
+                  ^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/experiments/expressivity_tasks/x45_matrix_emender/matched_arms.py", line 174, in build_gdn2
+    configure_production()
+  File "/home/erikg/emender/experiments/expressivity_tasks/x42_pile_scale/velocity_train.py", line 26, in configure_production
+    raise RuntimeError('production requires expandable_segments:True before CUDA initialization')
+RuntimeError: production requires expandable_segments:True before CUDA initialization
