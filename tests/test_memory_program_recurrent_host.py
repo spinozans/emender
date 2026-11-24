@@ -5,7 +5,8 @@ import pytest
 import torch
 from torch import nn
 from experiments.expressivity_tasks.x47_xsa_attention.large_host_check import check, make
-from ndm.memory_program.recurrent_host import LayerExchange
+from ndm.memory_program.recurrent_host import LayerExchange, RecurrentHost
+from ndm.memory_program.host_cache import CachedByteHost
 
 
 class Inner(nn.Module):
@@ -72,6 +73,35 @@ def test_wiring_preserves_every_convolution_and_recurrent_component_across_clien
         and r["traffic"]["gather_bytes"] > 0
         and r["all_released_zero"]
     )
+
+
+@torch.no_grad()
+def test_long_host_is_explicit_mode_and_frontier_not_kernel_step_length():
+    from experiments.expressivity_tasks.x47_xsa_attention.large_host_check import stock
+
+    n = net()
+    with pytest.raises(ValueError, match="chunk mode"):
+        RecurrentHost(n, chunk_prefill=True)
+    for b in n.blocks:
+        b.layer.gdn2.gdn2.mode = "chunk"
+    for long in (False, True):
+        backend = RecurrentHost(n, chunk_prefill=long)
+        capacity = 67 if long else 64
+        a = CachedByteHost(backend, 2, capacity, 1 << 20)
+        s = a.admit("test")
+        word = bytes(range(64))
+        a.prefill([s], [word])
+        if long:
+            for j in range(64, 67):
+                h, p = a.advance([s], [j], [255])
+                word += b"\xff"
+                u, v = stock(n, [word], limit=2048)
+                torch.testing.assert_close(h, u)
+                torch.testing.assert_close(p, v)
+        with pytest.raises(ValueError, match="frontier"):
+            a.advance([s], [capacity], [0])
+        a.release([s])
+        assert all(not t.any() for t in a.slots.values())
 
 
 def test_layer_exchange_rejects_wrong_layer_dtype_and_missing_conv_state():

@@ -62,11 +62,14 @@ class LayerExchange:
 
 
 class RecurrentHost:
-    """FP32 GDN2ExternalMLPLayer + outer residual, 1..64 native recurrent tokens only."""
+    """FP32 GDN2ExternalMLPLayer + outer residual. Default is the short recurrent clock."""
 
     max_context = 64
 
-    def __init__(self, net):
+    def __init__(self, net, *, chunk_prefill=False):
+        if type(chunk_prefill) is not bool:
+            raise ValueError("expected an explicit chunk prefill flag")
+        self.max_context = 2048 if chunk_prefill else 64
         self.net = net
         self.device = net.embed.weight.device
         self.width = net.embed.embedding_dim
@@ -82,6 +85,8 @@ class RecurrentHost:
         depth = len(net.blocks)
         for j, block in enumerate(net.blocks):
             core = block.layer.gdn2.gdn2
+            if chunk_prefill and getattr(core, "mode", None) != "chunk":
+                raise ValueError("long prefill requires native chunk mode")
             if not core.use_short_conv or core.layer_idx != j:
                 raise ValueError("GDN2 layer/cache binding")
             shapes = {"recurrent": (depth, core.num_v_heads, core.head_k_dim, core.head_v_dim)}

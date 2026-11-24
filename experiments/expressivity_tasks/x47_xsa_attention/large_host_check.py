@@ -10,11 +10,11 @@ def make(net, b):
     return CachedByteHost(RecurrentHost(net), b, 64, 128 << 20)
 
 
-def stock(net, words):
+def stock(net, words, *, limit=64):
     """Independent from LayerExchange: original block.forward, no retained state."""
     groups = defaultdict(list)
     for i, w in enumerate(words):
-        if not 0 < len(w) <= 64:
+        if not 0 < len(w) <= limit <= 2048:
             raise ValueError("outside native recurrent clock")
         groups[len(w)].append(i)
     order = [None] * len(words)
