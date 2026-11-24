@@ -37,7 +37,10 @@ CK_SHA = "c323daffc42bba10edbd50adbcedcb47a3feca7902a687d71b5af3b0772e67be"
 ROUTE_SEED = 7530
 
 
-def cells(block, b):
+def cells(block, b, *, cohort=False):
+    if cohort:
+        arms = [f"{e}-{m}" for m in ("greedy", "sample") for e in ("fused", "ready", "cohort")]
+        return arms[::-1] if block else arms
     arms = ["direct"] + [
         f"{engine}-{mode}" for mode in ("greedy", "sample") for engine in ("packed", "fused", "ready")
     ]
@@ -279,7 +282,7 @@ def measure(run, net, model, name, block, selected, windows, row_ids, manifest, 
         torch.cuda.reset_peak_memory_stats()
         cpu0, child0, _ = process_usage(pids)
         start = clock()
-        if name.startswith(("ready-", "inline-")):
+        if name.startswith(("ready-", "inline-", "cohort-")):
             stats = asyncio.run(
                 serve_ready(
                     model,
@@ -291,6 +294,7 @@ def measure(run, net, model, name, block, selected, windows, row_ids, manifest, 
                     generator=rng,
                     offload=() if name.startswith("inline") else (slow,),
                     on_io=on_io,
+                    cohort=name.startswith("cohort-"),
                 )
             )
         else:
@@ -391,7 +395,7 @@ def measure(run, net, model, name, block, selected, windows, row_ids, manifest, 
     return total
 
 
-def main(run):
+def main(run, *, cohort=False):
     lease = check_gpu_owner()
     require(platform.node() == "lambda01" and os.environ.get("OMP_NUM_THREADS") == "4", "wrong host")
     torch.cuda.set_per_process_memory_fraction(0.55)
@@ -441,6 +445,11 @@ def main(run):
         dict(cell="qualification", phase="checking", total_emitted=0, server_pid=os.getpid()),
     )
     checks = check_device()
+    if cohort:
+        from ndm.memory_program.triton_operands import TritonMemoryPolicy
+        from .serving_check import check_ready
+
+        checks["cohort"] = check_ready("cuda", cls=TritonMemoryPolicy, cohort=True)
     with torch.no_grad():
         prompts = [w[:s] for w, s in zip(windows[:3], (1, 17, 32), strict=True)]
         _, p = causal_last(net, prompts, "cuda", 255)
@@ -455,7 +464,7 @@ def main(run):
     for block in range(2):
         for b in (1, 16):
             ix = list(range(16 * block, 16 * block + b))
-            for name in cells(block, b):
+            for name in cells(block, b, cohort=cohort):
                 total += measure(
                     run,
                     net,
@@ -476,4 +485,6 @@ def main(run):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("run", type=Path)
-    main(ap.parse_args().run)
+    ap.add_argument("--cohort", action="store_true")
+    args = ap.parse_args()
+    main(args.run, cohort=args.cohort)

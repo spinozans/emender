@@ -89,9 +89,12 @@ class _Queue:
         fut = self.loop.create_future()
         if key not in self.groups:
             self.groups[key] = []
-            self.loop.call_soon(self.flush, key)
+            self.schedule(key)
         self.groups[key].append((item, fut))
         return await fut
+
+    def schedule(self, key):
+        self.loop.call_soon(self.flush, key)
 
     def flush(self, key):
         jobs = [(x, f) for x, f in self.groups.pop(key) if not f.cancelled()]
@@ -139,6 +142,43 @@ class _Queue:
             fail(e)
 
 
+class _CohortQueue(_Queue):
+    """Pump one group, then let its resumed clients reach their next dependency.
+
+    Finish this byte's known work before starting a new host batch. There is no
+    cohort of fixed membership and no timer: fully parked clients are not in
+    groups at all. Depth orders only ready compute, never instructions within
+    a session. Submit chosen I/O early, and acknowledge an emit immediately.
+    """
+
+    scheduled = False
+
+    def schedule(self, key=None):
+        if not self.scheduled:
+            self.scheduled = True
+            self.loop.call_soon(self.pump)
+
+    def pump(self):
+        self.scheduled = False
+        if not self.groups:
+            return
+
+        def priority(key):
+            kind = key[0]
+            if kind == "lookup" and key[1] in self.offload:
+                return (0, 0)
+            if kind in ("lookup", "deliver"):
+                return (1, 0)
+            if kind == "choose":
+                return (2, key[1])
+            return (3, 0)  # inputs for the next observed byte
+
+        self.flush(min(self.groups, key=priority))
+        # flush has already queued continuations on successful synchronous work.
+        if self.groups:
+            self.schedule()
+
+
 async def serve_ready(
     policy,
     sessions,
@@ -151,6 +191,7 @@ async def serve_ready(
     generator=None,
     replay=None,
     on_io=None,
+    cohort=False,
 ):
     """inputs(ids) supplies current causal [B,H],[B,256]; deliver(ids, decisions) must observe one byte.
 
@@ -313,7 +354,7 @@ async def serve_ready(
     # The worker owns at most one active native position call. All submitted work is drained
     # before returning to the owner of the descriptors, including on provider/task failure.
     with ThreadPoolExecutor(max_workers=1, thread_name_prefix="immutable-memory-read") as pool:
-        queue = _Queue(dispatch, slow, pool, on_io)
+        queue = (_CohortQueue if cohort else _Queue)(dispatch, slow, pool, on_io)
         async with asyncio.TaskGroup() as group:
             for i in range(n):
                 group.create_task(stream(i))

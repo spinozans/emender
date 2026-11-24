@@ -2,10 +2,11 @@
 # Bounded detached training-path profiles. Each protocol has a separate CPU gate and cumulative cap.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
-kind=${2:-p1}; case "$kind" in
+extra=(); kind=${2:-p1}; case "$kind" in
   p1) cap=200; gate=41; module=memory_program_profile;;
   p2) cap=320; gate=47; module=packed_program_profile;;
   s1) cap=420; gate=55; module=serving_bench;;
+  s2) cap=260; gate=59; module=serving_bench; extra=(--cohort);;
   *) exit 2;;
 esac
 root=output/memory-program-$kind; dir=$root/attempt${1:?attempt required}; D=experiments/expressivity_tasks/x47_xsa_attention
@@ -22,7 +23,7 @@ lease=$(scripts/gpu_lease.sh acquire 1 --no-wait); eval "$lease"; file=${GPU_LEA
 finish(){ rc=$?; set +e; cp "$file" "$dir/last"; gpu_lease_release; if grep -qx "pid=$$" "$file" 2>/dev/null; then rc=1; fi; printf 'released_epoch=%s\nrc=%s\n' "$(date +%s)" "$rc" > "$dir/released.tmp"; mv "$dir/released.tmp" "$dir/released"; exit "$rc"; }; trap finish EXIT
 [[ $GPU_LEASE_HELD =~ ^[01]$ && $CUDA_VISIBLE_DEVICES == "$GPU_LEASE_HELD" ]]; cp "$file" "$dir/initial"
 grep -qx "pid=$$" "$dir/initial"; grep -qx "starttime=$(awk '{sub(/.*\) /, ""); print $20}' /proc/$$/stat)" "$dir/initial"
-timeout -k 3 "$limit" /home/erikg/emender/.venv/bin/python -m "experiments.expressivity_tasks.x47_xsa_attention.$module" "$dir"
+timeout -k 3 "$limit" /home/erikg/emender/.venv/bin/python -m "experiments.expressivity_tasks.x47_xsa_attention.$module" "$dir" "${extra[@]}"
 if [[ $kind != p1 ]]; then
   for i in {1..25}; do [[ -s $dir/watch-ack ]] && break; sleep .1; done
   [[ -s $dir/watch-ack ]]

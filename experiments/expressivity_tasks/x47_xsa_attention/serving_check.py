@@ -21,7 +21,7 @@ from ndm.memory_program.serving import serve_ready
 from .packed_program_check import AuditPlan, Errors, exercise, gradients
 
 
-def check_ready(device, cls=PackedMemoryPolicy):
+def check_ready(device, cls=PackedMemoryPolicy, *, cohort=False):
     torch.manual_seed(7526)
     ref = MemoryPolicy(6, dim=16, heads=2, buckets=82)
     fast = cls(6, dim=16, heads=2, buckets=82)
@@ -98,7 +98,9 @@ def check_ready(device, cls=PackedMemoryPolicy):
                 ss[i].observe(bytes([(b"ABC", b"!bc")[i][t]]))
 
         if ready:
-            asyncio.run(serve_ready(m, ss, 3, inputs, deliver, offload=[mounts[0]], replay=plans))
+            asyncio.run(
+                serve_ready(m, ss, 3, inputs, deliver, offload=[mounts[0]], replay=plans, cohort=cohort)
+            )
         else:
             for t in range(3):
                 ids = [0, 1]

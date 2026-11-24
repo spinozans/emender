@@ -16,8 +16,10 @@ def main():
     kinds = parser.add_mutually_exclusive_group()
     kinds.add_argument("--packed", action="store_true", help="P2 packed training path")
     kinds.add_argument("--serving", action="store_true", help="S1 Triton serving path")
+    kinds.add_argument("--cohort", action="store_true", help="S2 compute-cohort serving")
     args = parser.parse_args()
-    kind = "s1" if args.serving else "p2" if args.packed else "p1"
+    expected = 13056 if args.cohort else 17280
+    kind = "s2" if args.cohort else "s1" if args.serving else "p2" if args.packed else "p1"
     folder = Path(f"output/memory-program-{kind}") / f"attempt{args.attempt}"
     if args.action == "launch":
         folder.mkdir(exist_ok=False)
@@ -70,13 +72,13 @@ def main():
                 ):
                     (folder / "watch-ack").write_text("updated B32 under renewed live lease\n")
                 if (
-                    args.serving
+                    (args.serving or args.cohort)
                     and prog["phase"] == "complete"
-                    and prog["total_emitted"] == 17280
+                    and prog["total_emitted"] == expected
                     and int(now["heartbeat"]) > int(initial["heartbeat"])
                 ):
                     (folder / "watch-ack").write_text(
-                        "observed all 17280 emitted bytes under renewed live lease\n"
+                        f"observed all {expected} emitted bytes under renewed live lease\n"
                     )
                 print(obs, flush=True)
                 prev = prog

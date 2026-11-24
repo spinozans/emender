@@ -9,12 +9,14 @@ from ndm.memory_program.serving import _resolve, serve_ready, StreamUniforms
 from experiments.expressivity_tasks.x47_xsa_attention.serving_check import check_ready
 
 
-def test_ready_full_events_pages_scores_and_delayed_gradients():
-    report = check_ready("cpu")
+@pytest.mark.parametrize("cohort", [False, True])
+def test_ready_full_events_pages_scores_and_delayed_gradients(cohort):
+    report = check_ready("cpu", cohort=cohort)
     assert report["pages"] >= 10 and report["delayed_grad_norm"] > 0
 
 
-def test_fast_client_emits_again_while_slow_client_waits():
+@pytest.mark.parametrize("cohort", [False, True])
+def test_fast_client_emits_again_while_slow_client_waits(cohort):
     entered = Event()
     advanced = Event()
     calls = []
@@ -53,12 +55,14 @@ def test_fast_client_emits_again_while_slow_client_waits():
                 deliver,
                 offload=[mount],
                 replay=plan,
+                cohort=cohort,
             )
         )
     assert cnt == [3, 3] and stats["emits"] == 6 and calls == [(b"a",)]
 
 
-def test_provider_error_does_not_commit_staged_write_or_emit_empty():
+@pytest.mark.parametrize("cohort", [False, True])
+def test_provider_error_does_not_commit_staged_write_or_emit_empty(cohort):
     def broken(keys, cap):
         raise RuntimeError("native IO failed")
 
@@ -78,6 +82,7 @@ def test_provider_error_does_not_commit_staged_write_or_emit_empty():
                 lambda *x: seen.append(x),
                 replay=plan,
                 offload=[r],
+                cohort=cohort,
             )
         )
     assert (
@@ -87,6 +92,30 @@ def test_provider_error_does_not_commit_staged_write_or_emit_empty():
         and s.visible == 3
         and not s.pending
     )
+
+
+def test_cohort_unequal_program_lengths_do_not_fragment_backbone_when_no_io_is_pending():
+    m = PackedMemoryPolicy(2, dim=8, heads=2)
+    n, ticks = 3, 5
+    ss = [Session(session_id=str(i)) for i in range(n)]
+    for s in ss:
+        s.observe(b"z")
+    seen = []
+    sl, em = I("SLICE", (0, 1)), I("EMIT", (-1, -1))
+    plan = [[[sl] * ((i + t) % 3) + [em] for t in range(ticks)] for i in range(n)]
+
+    def inputs(ids):
+        seen.append(sorted((i, ss[i].visible) for i in ids))
+        return torch.ones(len(ids), 2), torch.zeros(len(ids), 256)
+
+    def deliver(ids, decisions):
+        for i in ids:
+            ss[i].observe(b"x")
+
+    with torch.no_grad():
+        data = asyncio.run(serve_ready(m, ss, ticks, inputs, deliver, replay=plan, cohort=True))
+    assert data["emits"] == n * ticks
+    assert seen == [[(i, t + 1) for i in range(n)] for t in range(ticks)]
 
 
 def test_only_bound_immutable_cpu_reader_offloaded_and_batches_preserve_keys():
