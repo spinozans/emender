@@ -5,6 +5,7 @@ cd "$(git rev-parse --show-toplevel)"
 kind=${2:-p1}; case "$kind" in
   p1) cap=200; gate=41; module=memory_program_profile;;
   p2) cap=320; gate=47; module=packed_program_profile;;
+  s1) cap=420; gate=55; module=serving_bench;;
   *) exit 2;;
 esac
 root=output/memory-program-$kind; dir=$root/attempt${1:?attempt required}; D=experiments/expressivity_tasks/x47_xsa_attention
@@ -14,7 +15,7 @@ grep -q '^PPid:[[:space:]]*1$' /proc/$$/status; grep -E '^(Pid|PPid):' /proc/$$/
 git diff --quiet HEAD -- ndm/memory_program "$D" tests/test_memory_program*.py; git rev-parse HEAD > "$dir/ref"
 cmp "$dir/ref" "$root/gated-ref"; grep -q "$gate passed" "$root/qualification.txt"; if grep -Eq 'failed|skipped' "$root/qualification.txt"; then exit 1; fi
 used=0
-for old in "$root"/attempt*/initial; do [[ -f $old ]] || continue; parent=${old%/initial}; [[ -f $parent/released ]]; if [[ $kind == p2 ]] && grep -qx 'rc=0' "$parent/released"; then echo 'P2 already completed'; exit 1; fi; created=$(awk -F= '$1=="created"{print $2}' "$old"); released=$(awk -F= '$1=="released_epoch"{print $2}' "$parent/released"); [[ $released -ge $created ]]; used=$((used+released-created+1)); done
+for old in "$root"/attempt*/initial; do [[ -f $old ]] || continue; parent=${old%/initial}; [[ -f $parent/released ]]; if [[ $kind != p1 ]] && grep -qx 'rc=0' "$parent/released"; then echo "$kind already completed"; exit 1; fi; created=$(awk -F= '$1=="created"{print $2}' "$old"); released=$(awk -F= '$1=="released_epoch"{print $2}' "$parent/released"); [[ $released -ge $created ]]; used=$((used+released-created+1)); done
 limit=$((cap-used-12)); [[ $limit -gt 15 ]]
 export OMP_NUM_THREADS=4 GPU_LEASE_VISIBLE=0,1 GPU_LEASE_HB_INTERVAL=2 PYTHONUNBUFFERED=1 CUDA_DEVICE_ORDER=PCI_BUS_ID
 lease=$(scripts/gpu_lease.sh acquire 1 --no-wait); eval "$lease"; file=${GPU_LEASE_DIR:-.wg/gpu_leases}/$GPU_LEASE_HELD
@@ -22,7 +23,7 @@ finish(){ rc=$?; set +e; cp "$file" "$dir/last"; gpu_lease_release; if grep -qx 
 [[ $GPU_LEASE_HELD =~ ^[01]$ && $CUDA_VISIBLE_DEVICES == "$GPU_LEASE_HELD" ]]; cp "$file" "$dir/initial"
 grep -qx "pid=$$" "$dir/initial"; grep -qx "starttime=$(awk '{sub(/.*\) /, ""); print $20}' /proc/$$/stat)" "$dir/initial"
 timeout -k 3 "$limit" /home/erikg/emender/.venv/bin/python -m "experiments.expressivity_tasks.x47_xsa_attention.$module" "$dir"
-if [[ $kind == p2 ]]; then
+if [[ $kind != p1 ]]; then
   for i in {1..25}; do [[ -s $dir/watch-ack ]] && break; sleep .1; done
   [[ -s $dir/watch-ack ]]
 fi

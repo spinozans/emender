@@ -211,11 +211,23 @@ def activity(results):
     )
 
 
-def mount_batch(stack, model, selected, manifest, stat, live_wall, limits, progress, dispatch=None):
+def mount_batch(
+    stack,
+    model,
+    selected,
+    manifest,
+    stat,
+    live_wall,
+    limits,
+    progress,
+    dispatch=None,
+    *,
+    bank_type=MaterializedBranches,
+):
     pages = Pages()
     stack.callback(pages.close)
     require((pages.exe_sha, pages.desc.version) == (manifest["exe_sha"], manifest["mount"]), "mount identity")
-    bank = MaterializedBranches("P100", pages.desc.version, pages, scope="whole")
+    bank = bank_type("P100", pages.desc.version, pages, scope="whole")
     conf = json.loads((HERE / "b1_mounts.json").read_text())["P100"]
 
     def encode_text(pieces):

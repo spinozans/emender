@@ -161,6 +161,8 @@ class PackedRoundPlanner:
                     if key not in self.loc and key not in seen:
                         seen.add(key)
                         cached = self.memo["cells"].get(key)
+                        if id(page) in get.cache:  # an independently resumed frame's own numeric view
+                            cached = (page, get.cache[id(page)])
                         if cached is not None and cached[0] is page:
                             saved.append((key, page, get))
                             saved_v.append(cached[1])
@@ -267,6 +269,29 @@ class PackedRoundPlanner:
             return [(label((role, i)), -1, r0 + i, 0) for i in choices]
         raise ValueError(role)
 
+    def operand_scores(self, q, prior, layout, width, second):
+        t1, t2, ix, bi, oi, dest = layout
+        if second:
+            first, other = self.p.embed(torch.cat([t1, t2.clamp_min(0)])).chunk(2, 0)
+            v = first + other * (t2 >= 0)[:, None]
+        else:
+            v = self.p.embed(t1)
+        v = v + self.bank[ix]
+        score = (v * q[oi]).sum(1) * (self.p.dim**-0.5) + prior[bi]
+        logits = (
+            score.new_full((len(q) * width,), -torch.inf).index_copy_(0, dest, score).reshape(len(q), width)
+        )
+        return logits, lambda sel: v[sel]
+
+    def _pick_at(self, scores, lengths, mode, fixed, rng, frames, active, step, factor):
+        # Optional indexed uniforms let independent serving streams use the same randomness
+        # regardless of when a native lookup finishes. No planned instruction or answer in rng.
+        if mode == "sample" and fixed is None and hasattr(rng, "sample_factor"):
+            return rng.sample_factor(
+                scores, lengths, [(frames[i].s.id, frames[i].s.visible, step, factor) for i in active]
+            )
+        return self.pick(scores, lengths, mode, fixed, rng)
+
     def choose_many(self, frames, hs, gets, last, step, mode, forced, rng):
         p = self.p
         b = len(frames)
@@ -287,12 +312,16 @@ class PackedRoundPlanner:
         logits = F.pad(p.op(hs) + p.transitions.weight[prev], (0, 1), value=-torch.inf).gather(
             1, ids.reshape(b, m)
         )
-        js, sums_lp = self.pick(
+        js, sums_lp = self._pick_at(
             logits,
             lengths,
             mode,
             [row.index(x.op) for row, x in zip(legal, forced, strict=True)] if forced is not None else None,
             rng,
+            frames,
+            range(b),
+            step,
+            0,
         )
         ops = [row[k] for row, k in zip(legal, js, strict=True)]
         args = [[] for _ in ops]
@@ -321,7 +350,6 @@ class PackedRoundPlanner:
                 biases.extend(base + x[3] for x in ds)
             lengths = list(map(len, choices))
             m = max(lengths)
-            count = len(active)
             a1, a2, vi, _ = zip(*descriptors)
             ai, t1, t2, ix, bi, oi, dest = packet(
                 dev,
@@ -333,25 +361,20 @@ class PackedRoundPlanner:
                 owners,
                 [j * m + k for j, n in enumerate(lengths) for k in range(n)],
             )
-            if max(a2) >= 0:
-                first, second = p.embed(torch.cat([t1, t2.clamp_min(0)])).chunk(2, 0)
-                v = first + second * (t2 >= 0)[:, None]
-            else:
-                v = p.embed(t1)
-            v = v + self.bank[ix]
-            score = (v * p.pointer(ctx[ai])[oi]).sum(1) * (p.dim**-0.5) + prior[bi]
-            logits = score.new_full((count * m,), -torch.inf).index_copy_(0, dest, score).reshape(count, m)
+            logits, selected_features = self.operand_scores(
+                p.pointer(ctx[ai]), prior, (t1, t2, ix, bi, oi, dest), m, max(a2) >= 0
+            )
             fixed = (
                 [row.index(forced[i].args[depth]) for i, row in zip(active, choices, strict=True)]
                 if forced is not None
                 else None
             )
-            js, pl = self.pick(logits, lengths, mode, fixed, rng)
+            js, pl = self._pick_at(logits, lengths, mode, fixed, rng, frames, active, step, depth + 1)
             for i, row, k in zip(active, choices, js, strict=True):
                 args[i].append(row[k])
             if depth + 1 < max(ARITY[op] for op in ops):
                 (sel,) = packet(dev, [s + k for s, k in zip(starts, js, strict=True)])
-                ctx = ctx.index_add(0, ai, v[sel])
+                ctx = ctx.index_add(0, ai, selected_features(sel))
             sums_lp = sums_lp.index_add(0, ai, pl)
         return [
             (Instruction(op, tuple(a)), lp) for op, a, lp in zip(ops, args, sums_lp.unbind(), strict=True)

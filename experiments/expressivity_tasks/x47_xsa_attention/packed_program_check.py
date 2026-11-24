@@ -86,14 +86,14 @@ def gradients(check, a, b):
             check("parameter_grad", x.grad, y.grad, grad=True)
 
 
-def exercise(device):
+def exercise(device, candidate=Audited):
     torch.manual_seed(7421)
     a = Scalar(6, dim=16, heads=2, buckets=96)
     with torch.no_grad():
         for p in a.parameters():
             if p.abs().max() == 0:
                 p.normal_(std=0.07)
-    b = Audited(6, dim=16, heads=2, buckets=96)
+    b = candidate(6, dim=16, heads=2, buckets=96)
     b.load_state_dict(a.state_dict())
     a.to(device)
     b.to(device)

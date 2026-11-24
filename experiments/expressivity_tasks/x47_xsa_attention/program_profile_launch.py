@@ -13,11 +13,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["launch", "watch"])
     parser.add_argument("attempt", type=int)
-    parser.add_argument(
-        "--packed", action="store_true", help="P2 packed path protocol, separate budget and scratch root"
-    )
+    kinds = parser.add_mutually_exclusive_group()
+    kinds.add_argument("--packed", action="store_true", help="P2 packed training path")
+    kinds.add_argument("--serving", action="store_true", help="S1 Triton serving path")
     args = parser.parse_args()
-    kind = "p2" if args.packed else "p1"
+    kind = "s1" if args.serving else "p2" if args.packed else "p1"
     folder = Path(f"output/memory-program-{kind}") / f"attempt{args.attempt}"
     if args.action == "launch":
         folder.mkdir(exist_ok=False)
@@ -69,6 +69,15 @@ def main():
                     and int(now["heartbeat"]) > int(initial["heartbeat"])
                 ):
                     (folder / "watch-ack").write_text("updated B32 under renewed live lease\n")
+                if (
+                    args.serving
+                    and prog["phase"] == "complete"
+                    and prog["total_emitted"] == 17280
+                    and int(now["heartbeat"]) > int(initial["heartbeat"])
+                ):
+                    (folder / "watch-ack").write_text(
+                        "observed all 17280 emitted bytes under renewed live lease\n"
+                    )
                 print(obs, flush=True)
                 prev = prog
         time.sleep(0.25)
