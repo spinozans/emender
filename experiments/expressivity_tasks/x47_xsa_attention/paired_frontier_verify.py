@@ -47,6 +47,23 @@ def historical_inputs():
     )
 
 
+def accounted_eager_debt(work):
+    """Counter addition drops zero entries. Never infer sync from an absent field alone.
+
+    Each closed eager tape appends only its missing observed suffix. Nonnegative per-tape
+    debts sum to observed minus acknowledged bytes; both positive totals are mandatory.
+    """
+    seen, applied = work.get("observed_bytes"), work.get("native_bytes")
+    reported = work.get("unsynced_at_close", 0)
+    return (
+        type(seen) is int
+        and type(applied) is int
+        and type(reported) is int
+        and 0 < seen == applied
+        and reported == seen - applied == 0
+    )
+
+
 def transition(b, prev):
     a = b["update"]
     used = []
@@ -224,7 +241,7 @@ def check_cell(root, name, ref):
                 == w["observations"]
                 == w["observed_bytes"]
                 == 16 * 129
-                and w["unsynced_at_close"] == 0
+                and accounted_eager_debt(w)
                 and m["physical"]["frames"] > 0
                 and s["work"]["logical_keys"] >= m["physical"]["keys"] > 0
                 and m["physical"]["rows"] > 0
