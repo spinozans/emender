@@ -47,12 +47,25 @@ class Views:
 
 
 def predict_many(
-    policy, sessions, hidden, base_logits, *, mode, replay, generator, planner=None, on_lookup=None
+    policy,
+    sessions,
+    hidden,
+    base_logits,
+    *,
+    mode,
+    replay,
+    generator,
+    planner=None,
+    on_lookup=None,
+    observer=None,
 ):
     batch = len(sessions)
     if not batch or len({s.id for s in sessions}) != batch:
         raise ValueError("one distinct session per batch row")
-    if hidden.shape != (batch, policy.host.in_features) or base_logits.shape != (batch, 256):
+    if hidden.shape != (batch, policy.host.in_features) or base_logits.shape != (
+        batch,
+        256,
+    ):
         raise ValueError("host shape")
     if mode not in ("sample", "greedy"):
         raise ValueError("unknown policy mode")
@@ -99,6 +112,8 @@ def predict_many(
                 except Refused as exc:
                     denied[i] = str(exc)
                     continue
+                if observer is not None:
+                    observer.request(f.s, step, inst, reader, f.l.rows, keys)
                 group = (reader, f.l.rows)
                 groups[group].update(dict.fromkeys(keys))
                 routes[i] = (group, keys)
@@ -164,6 +179,8 @@ def predict_many(
                     raise ValueError("instructions after EMIT")
                 logp = policy.emit(inst, f, h, base_logits[i], get) if planner is None else emitted[i]
                 traces[i].append(Event(inst, "ok", 0, None, None, ()))
+                if observer is not None:
+                    observer.event(f.s, step, traces[i][-1], None, None)
                 results[i] = Decision(
                     logp,
                     torch.stack(scores[i]).sum() if joint is None else joint[i],
@@ -190,6 +207,8 @@ def predict_many(
                 # A refusal is observable, consumes the instruction, and creates NO result register.
                 status = "refused: " + str(exc)
             traces[i].append(Event(inst, status, rows, reg, binding, keys))
+            if observer is not None:
+                observer.event(f.s, step, traces[i][-1], p if reg is not None else None, table)
             remaining.append(i)
         active = remaining
         step += 1

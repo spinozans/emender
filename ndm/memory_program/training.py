@@ -30,6 +30,7 @@ def teacher_force(
     key_price=0.0,
     instruction_price=0.0,
     baseline=0.0,
+    observer=None,
 ):
     """One verified raw-byte window and fresh session per document. No padding/cross-doc packing.
 
@@ -88,6 +89,7 @@ def teacher_force(
             mode="greedy" if replay is not None else mode,
             generator=generator,
             **({"replay": [replay[i][t] for i in ids]} if replay is not None else {}),
+            **({"observer": observer} if observer is not None else {}),
         )
         ys = [windows[i][t + 1] for i in ids]
         if hasattr(policy, "batch_runner"):

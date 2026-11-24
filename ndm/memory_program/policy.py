@@ -258,9 +258,26 @@ class MemoryPolicy(nn.Module):
         mix = self.mix(torch.cat([h, read])).float().squeeze(0)
         return torch.logaddexp(F.logsigmoid(-mix) + neural, F.logsigmoid(mix) + log_mem)
 
-    def forward(self, sessions, hidden, base_logits, *, mode="greedy", replay=None, generator=None):
+    def forward(
+        self,
+        sessions,
+        hidden,
+        base_logits,
+        *,
+        mode="greedy",
+        replay=None,
+        generator=None,
+        observer=None,
+    ):
         from .machine import predict_many
 
         return predict_many(
-            self, sessions, hidden, base_logits, mode=mode, replay=replay, generator=generator
+            self,
+            sessions,
+            hidden,
+            base_logits,
+            mode=mode,
+            replay=replay,
+            generator=generator,
+            observer=observer,
         )

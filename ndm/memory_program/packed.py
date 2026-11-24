@@ -469,6 +469,7 @@ class PackedMemoryPolicy(MemoryPolicy):
         generator=None,
         _memo=None,
         on_lookup=None,
+        observer=None,
     ):
         if (
             self.embed.weight.dtype != torch.float32
@@ -489,4 +490,5 @@ class PackedMemoryPolicy(MemoryPolicy):
             generator=generator,
             planner=planner,
             on_lookup=on_lookup,
+            observer=observer,
         )
