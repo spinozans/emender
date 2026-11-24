@@ -74,7 +74,7 @@ def forward(enc, x):
     return torch.cat([enc(chunk.cuda()).cpu() for chunk in x.split(4)])
 
 
-def step(run, name, policy, make_encode, data_set, progress, *, coupled):
+def step(run, name, policy, make_encode, data_set, progress, *, coupled, capture=None):
     """Identical learner in both processes. Host invocation / packet verification are not policy inputs."""
     start = clock()
     selected, ws, man, data = data_set
@@ -146,6 +146,8 @@ def step(run, name, policy, make_encode, data_set, progress, *, coupled):
             if g is not None:
                 require(g.shape == p.shape and g.isfinite().all().item(), "invalid program adjoint")
                 ge += g.numel()
+                if capture is not None:
+                    capture("grad", k, g)
             gradients[k] = None if g is None else tensor_sha(g)
         clipped_start = clock()
         norm = float(torch.nn.utils.clip_grad_norm_(policy.parameters(), 1.0, error_if_nonfinite=True))
@@ -162,6 +164,8 @@ def step(run, name, policy, make_encode, data_set, progress, *, coupled):
         del act["outcomes"], act["lookups"], act["recall_lags"]
         mom = {}
         for k, p in policy.named_parameters():
+            if capture is not None:
+                capture("param", k, p)
             if p not in opt.state:
                 continue
             st = opt.state[p]
@@ -170,6 +174,9 @@ def step(run, name, policy, make_encode, data_set, progress, *, coupled):
                 "invalid optimizer state",
             )
             mom[k] = {s: tensor_sha(t) for s, t in st.items()}
+            if capture is not None:
+                for s, t in st.items():
+                    capture("adam." + s, k, t)
         checks = dict(
             input_sha=holder["sha"],
             byte_vectors=tensor_sha(torch.stack([d.log_probs.detach() for d in ds])),
