@@ -84,8 +84,15 @@ class Pages:
             exe, index = f'/proc/self/fd/{exe_fd}', f'/proc/self/fd/{index_fd}'
         self.proc=subprocess.Popen([exe,'branch-of',index,'--workspace'],pass_fds=inherited,stdin=subprocess.PIPE,stdout=subprocess.PIPE)
         try:
-            head=self.recv(16); require(head[:8]==b'W3BP0001','m20 protocol')
-            self.root,self.nodes=struct.unpack('<II',head[8:]); require(0<self.root<=self.nodes==21707038,'wrong tree')
+            # Reject malformed external input as an admission error. Do not expose the
+            # historical benchmark assertion type or publish a partially opened worker.
+            head = self.proc.stdout.read(16)
+            if len(head) != 16 or head[:8] != b'W3BP0001':
+                raise ValueError('invalid m20 workspace header')
+            root, nodes = struct.unpack_from('<II', head, 8)
+            if not 0 < root <= nodes == 21707038:
+                raise ValueError('wrong m20 workspace tree')
+            self.root, self.nodes = root, nodes
             self.workspace_ns = time.perf_counter_ns() - start
         except BaseException:
             self.close(); raise
