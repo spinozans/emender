@@ -15,7 +15,9 @@ root=output/memory-program-$kind; dir=$root/attempt${1:?attempt required}; D=exp
 for i in {1..50}; do [[ $(ps -o ppid= -p $$ | tr -d ' ') == 1 ]] && break; sleep .1; done
 grep -q '^PPid:[[:space:]]*1$' /proc/$$/status; grep -E '^(Pid|PPid):' /proc/$$/status > "$dir/detachment"
 git diff --quiet HEAD -- ndm/memory_program "$D" tests/test_memory_program*.py; git rev-parse HEAD > "$dir/ref"
-cmp "$dir/ref" "$root/gated-ref"; grep -q "$gate passed" "$root/qualification.txt"; if grep -Eq 'failed|skipped' "$root/qualification.txt"; then exit 1; fi
+cmp "$dir/ref" "$root/gated-ref"
+# Match the final pytest summary, not substrings of successfully executed test names.
+tail -n 1 "$root/qualification.txt" | grep -Eq "^=+ ${gate} passed in [0-9.]+s =+$" || { echo "invalid CPU gate summary" >&2; exit 1; }
 used=0
 for old in "$root"/attempt*/initial; do [[ -f $old ]] || continue; parent=${old%/initial}; [[ -f $parent/released ]]; if [[ $kind != p1 ]] && grep -qx 'rc=0' "$parent/released"; then echo "$kind already completed"; exit 1; fi; created=$(awk -F= '$1=="created"{print $2}' "$old"); released=$(awk -F= '$1=="released_epoch"{print $2}' "$parent/released"); [[ $released -ge $created ]]; used=$((used+released-created+1)); done
 limit=$((cap-used-12)); [[ $limit -gt 15 ]]

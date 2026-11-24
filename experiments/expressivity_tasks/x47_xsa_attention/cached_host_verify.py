@@ -97,7 +97,7 @@ def audit(root=ROOT):
         and all(idn[k] == v for k, v in base.items() if k not in ("owner", "ref", "server_pid")),
         "identity changes",
     )
-    q = (root / "qualification.txt").read_text()
+    q = (root / "qualification.txt").read_text().splitlines()[-1]
     require("65 passed" in q and "skipped" not in q and "failed" not in q, "CPU gate")
     dev = load(r / "device-parity.json")
     require(
