@@ -42,6 +42,28 @@ def test_packet_is_exact_bound_to_fresh_origins_and_no_mutable_alias(tmp_path):
         encode(x)
 
 
+def test_verified_row_subset_checks_actual_new_session_and_full_observed_bytes():
+    spec, x, v = sample()
+    packet = FrozenPacket(spec, v)
+    ss = [Session(document=r.document, start=r.start) for r in spec.rows]
+    for ix in ([1], [1, 0]):
+        select = packet.encoder([ss[i] for i in ix], row_indices=ix)
+        h, p = select(x[ix])
+        assert torch.equal(torch.cat([h, p], -1), v[ix])
+        h.zero_()
+        assert torch.equal(select(x[ix])[0], v[ix, :, :4])
+    for ix in ([0, 0], [-1], [2], [], [False]):
+        with pytest.raises(ValueError):
+            packet.encoder(ss, row_indices=ix)
+    with pytest.raises(ValueError):
+        packet.encoder(ss[:1], row_indices=[1])(x[1:])
+    with pytest.raises(ValueError):
+        packet.encoder(ss[1:], row_indices=[1])(x[:1])
+    ss[1].observe(b"x")
+    with pytest.raises(ValueError):
+        packet.encoder(ss[1:], row_indices=[1])(x[1:])
+
+
 def test_packet_rejects_stale_model_source_offsets_split_rows_truncation_and_bit_corruption(tmp_path):
     spec, x, v = sample()
     p = tmp_path / "values"

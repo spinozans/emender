@@ -229,12 +229,22 @@ def mount_batch(
     stack.callback(pages.close)
     require((pages.exe_sha, pages.desc.version) == (manifest["exe_sha"], manifest["mount"]), "mount identity")
     bank = bank_type("P100", pages.desc.version, pages, scope="whole")
+    record, sessions, lives = bind_program_readers(
+        stack, model, selected, pages.desc, bank, stat, live_wall, limits, progress, dispatch
+    )
+    return pages, bank, record, sessions, lives
+
+
+def bind_program_readers(
+    stack, model, selected, desc, bank, stat, live_wall, limits, progress, dispatch=None
+):
+    """Fresh value encoder, positional worker and private live clients; no prior session or payload reuse."""
     conf = json.loads((HERE / "b1_mounts.json").read_text())["P100"]
 
     def encode_text(pieces):
         return mean_byte_values(pieces, model.embed.weight)
 
-    record = ArchiveRecords(pages.desc, conf["files"][1], scope="whole", encode=encode_text, branches=bank)
+    record = ArchiveRecords(desc, conf["files"][1], scope="whole", encode=encode_text, branches=bank)
     stack.callback(record.close)
 
     def wrap(r):
@@ -266,7 +276,7 @@ def mount_batch(
                 session_id=live.id,
             )
         )
-    return pages, bank, record, sessions, lives
+    return record, sessions, lives
 
 
 def profile(run):

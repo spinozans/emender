@@ -43,10 +43,10 @@ CAPTURE_LIMIT = 12 << 20
 
 
 class WirePages(Pages):
-    def __init__(self):
+    def __init__(self, *, pinned_fds=None):
         self.wire = {k: Counter() for k in ("S", "R")}
         self.peak = 0
-        super().__init__()
+        super().__init__(pinned_fds=pinned_fds)
 
     def rpc(self, op, n, payload, size):
         tm = clock()

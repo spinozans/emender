@@ -159,9 +159,19 @@ class FrozenPacket:
             raise ValueError("nonfinite stored feature")
         return cls(binding, vals)
 
-    def encoder(self, sessions):
-        """Bind to these fresh window origins. Verify every actual input ID before returning any features."""
+    def encoder(self, sessions, *, row_indices=None):
+        """Bind fresh origins and actual IDs, optionally selecting distinct rows of this same verified file."""
         rows = self.binding.rows
+        if row_indices is not None:
+            if (
+                not isinstance(row_indices, (tuple, list))
+                or not 0 < len(row_indices) <= len(rows)
+                or any(type(i) is not int or not 0 <= i < len(rows) for i in row_indices)
+                or len(set(row_indices)) != len(row_indices)
+            ):
+                raise ValueError("invalid packet row selection")
+            row_indices = tuple(row_indices)
+            rows = tuple(rows[i] for i in row_indices)
         ss = tuple(sessions)
 
         def encode(ids):
@@ -174,7 +184,7 @@ class FrozenPacket:
                 )
                 or ids.device.type != "cpu"
                 or ids.dtype != torch.long
-                or tuple(ids.shape) != self.binding.shape[:2]
+                or tuple(ids.shape) != (len(rows), rows[0].length)
                 or not ((ids >= 0) & (ids < 256)).all().item()
             ):
                 raise ValueError("wrong packet sessions or input shape")
@@ -184,6 +194,11 @@ class FrozenPacket:
             ):
                 raise ValueError("changed raw host observations")
             # Fresh owned outputs; caller cannot mutate the verified artifact or another consumer.
-            return self._values.clone().split((self.binding.width, 256), dim=-1)
+            values = (
+                self._values.clone()
+                if row_indices is None
+                else self._values.index_select(0, torch.tensor(row_indices, device="cpu", dtype=torch.long))
+            )
+            return values.split((self.binding.width, 256), dim=-1)
 
         return encode
