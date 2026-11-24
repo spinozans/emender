@@ -74,7 +74,10 @@ def forward(enc, x):
     return torch.cat([enc(chunk.cuda()).cpu() for chunk in x.split(4)])
 
 
-def step(run, name, policy, make_encode, data_set, progress, *, coupled, capture=None, capture_scores=False):
+def step(
+    run, name, policy, make_encode, data_set, progress, *, coupled, capture=None, capture_scores=False,
+    rollout=teacher_force,
+):
     """Identical learner in both processes. Host invocation / packet verification are not policy inputs."""
     start = clock()
     selected, ws, man, data = data_set
@@ -116,7 +119,7 @@ def step(run, name, policy, make_encode, data_set, progress, *, coupled, capture
             torch.cuda.synchronize()
             torch.cuda.reset_peak_memory_stats()
         ts = clock()
-        batch = teacher_force(
+        batch = rollout(
             policy,
             encode,
             ss,

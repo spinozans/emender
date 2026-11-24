@@ -253,6 +253,56 @@ def capture_routes(selector, encode, sessions, windows, *, authority, max_steps,
     return obs.finish(), batch
 
 
+def record_training_routes(
+    policy,
+    encode,
+    sessions,
+    windows,
+    *,
+    authority,
+    max_steps,
+    generator,
+    key_price=0.0,
+    instruction_price=0.0,
+    baseline=0.0,
+):
+    """Observe the actual sampled training forward. Seal its choices *before* backward/update.
+
+    Unlike a separate no-grad selector, this never changes how the training graph is built.
+    The caller may backpropagate the returned normal sampled objective; the tape contains
+    no tensor in that graph. Reusing a tape fixes this forward's choices, not a later
+    version of the selector. As for replay, discard sessions after an exception.
+    """
+    if (
+        not torch.is_grad_enabled()
+        or not policy.training
+        or generator is None
+        or not all(p.requires_grad for p in policy.parameters())
+    ):
+        raise ValueError("recording requires a live train-mode policy, gradients and explicit sampler")
+
+    def stamp():
+        return tuple((id(p), p._version, p.requires_grad) for p in (*policy.parameters(), *policy.buffers()))
+
+    initial = stamp()
+    observer = _Observer(sessions, windows, authority, max_steps)
+    batch = teacher_force(
+        policy,
+        encode,
+        sessions,
+        windows,
+        mode="sample",
+        generator=generator,
+        observer=observer,
+        key_price=key_price,
+        instruction_price=instruction_price,
+        baseline=baseline,
+    )
+    if initial != stamp():
+        raise ValueError("training state changed before route tape was sealed")
+    return observer.finish(), batch
+
+
 def replay_routes(values, encode, sessions, windows, tape, *, authority, max_steps):
     """Train with result.mean_nll only. There is deliberately no on-policy objective for a forced route.
 

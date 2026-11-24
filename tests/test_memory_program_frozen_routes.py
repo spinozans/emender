@@ -3,7 +3,8 @@ from dataclasses import replace
 import pytest
 import torch
 from ndm.memory_program import PackedMemoryPolicy, Session, Reader, Field, Hit
-from ndm.memory_program.frozen_routes import capture_routes, replay_routes
+from ndm.memory_program.frozen_routes import capture_routes, record_training_routes, replay_routes
+from ndm.memory_program.training import teacher_force
 from ndm.memory_program.runtime import OPS
 
 A = "e" * 64
@@ -136,3 +137,56 @@ def test_tape_is_bound_to_observations_schema_and_budget_not_last_unseen_label()
     s, _ = fresh("f")
     out = replay_routes(p, encode, s, [WORDS[0][:-1] + b"q"], t, authority=A, max_steps=30)
     assert out.targets == 5
+
+
+def test_inband_returns_the_live_cost_graph_with_unchanged_actions_and_adjoints():
+    p = model()
+    q = deepcopy(p)
+    ss, calls = fresh("annotated")
+    tt, other = fresh("ordinary")
+    cost = dict(key_price=0.091, instruction_price=0.07, baseline=1.0)
+    tape, b = record_training_routes(
+        p, encode, ss, WORDS, authority=A, max_steps=LIMIT, generator=torch.Generator().manual_seed(5), **cost
+    )
+    a = teacher_force(q, encode, tt, WORDS, mode="sample", generator=torch.Generator().manual_seed(5), **cost)
+    assert tape.instructions() == [[[e.inst for e in d.trace] for d in a.decisions[0]]]
+    assert calls == other and torch.equal(a.objective, b.objective) and b.objective.requires_grad
+    x = replay_routes(q, encode, fresh("checked")[0], WORDS, tape, authority=A, max_steps=LIMIT)
+    assert all(
+        torch.equal(v.log_probs, w.log_probs) and w.mode == "replay"
+        for v, w in zip(b.decisions[0], x.decisions[0], strict=True)
+    )
+    a.objective.backward()
+    b.objective.backward()
+    for v, w in zip(p.parameters(), q.parameters(), strict=True):
+        assert (v.grad is None) == (w.grad is None)
+        if v.grad is not None:
+            torch.testing.assert_close(v.grad, w.grad)
+    assert p.writer.weight.grad.norm() > 0 and p.pointer.weight.grad is not None
+
+
+def test_inband_refuses_detachment_and_parameter_drift_before_seal():
+    p = model()
+
+    def run(enc):
+        return record_training_routes(
+            p,
+            enc,
+            fresh("once")[0],
+            WORDS,
+            authority=A,
+            max_steps=LIMIT,
+            generator=torch.Generator().manual_seed(5),
+        )
+
+    with torch.no_grad(), pytest.raises(ValueError, match="live train-mode"):
+        run(encode)
+
+    # Mutate a real parameter while constructing the episode; never publish that tape.
+    def changed(x):
+        with torch.no_grad():
+            p.writer.bias.add_(1.0)
+        return encode(x)
+
+    with pytest.raises(ValueError, match="changed|crossed a model update"):
+        run(changed)
