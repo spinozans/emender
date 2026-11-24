@@ -28,6 +28,7 @@ def main():
         "long-prefill": ("s9", 1632),
         "segments": ("s10", 1632),
         "width-cover": ("s11", 5280),
+        "arrivals": ("s12", 2160),
     }
     for name in profiles:
         kinds.add_argument("--" + name, action="store_const", const=name, dest="profile")

@@ -189,6 +189,7 @@ def measure(
     host_factory=None,
     length=LENGTH,
     prefix=PREFIX,
+    oracle_lengths=None,
 ):
     begin_setup = clock()
     b = len(selected)
@@ -351,6 +352,12 @@ def measure(
         latency = [[x - y for x, y in zip(ts, [start] + ts[:-1], strict=True)] for ts in stamped]
         first = [ts[0] - start for ts in stamped]
         action = []
+        prefix_digests = []
+        if oracle_lengths is not None and (
+            len(oracle_lengths) != len(lives)
+            or any(type(k) is not int or not 0 < k <= length for k in oracle_lengths)
+        ):
+            raise ValueError("invalid prefix audit lengths")
         ops = Counter()
         statuses = Counter()
         keys = 0
@@ -374,6 +381,15 @@ def measure(
                     )
                 ev.append((visible, nkeys, tuple(parts)))
             action.append(digest_rows(ev) if not is_direct else None)
+            if oracle_lengths is not None:
+                k = oracle_lengths[i]
+                prefix_digests.append(
+                    dict(
+                        length=k,
+                        event_sha=digest_rows(ev[:k]) if not is_direct else None,
+                        byte_sha=hashlib.sha256(lives[i].data[prefix : prefix + k]).hexdigest(),
+                    )
+                )
         work.update(model.calls)
         work["logical_keys"] = keys
         overlap = sum(
@@ -425,6 +441,8 @@ def measure(
             acknowledged_during_positional_worker=native_overlap,
             position_worker_ns=sum(z - a for a, z in native_intervals),
         )
+    if oracle_lengths is not None:
+        result["prefix_digests"] = prefix_digests
     result["lifetime_ns"] = clock() - begin_setup
     dump(run / (cell + ".json"), result)
     print(

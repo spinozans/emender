@@ -1,0 +1,142 @@
+from contextlib import contextmanager
+import pytest
+import torch
+from torch import nn
+from ndm.memory_program import PackedMemoryPolicy, Session
+from ndm.memory_program.host_cache import CachedByteHost
+from ndm.memory_program.byte_service import ArrivalUniforms, ByteService, CapacityError, Ticket
+from ndm.memory_program.serving import StreamUniforms
+
+
+class Host:
+    device = torch.device("cpu")
+    width = 4
+    max_context = 64
+
+    def __init__(self):
+        self.net = nn.Module().eval()
+
+    def spec(self, c):
+        return {"sum": ((1,), torch.long)}
+
+    def encode(self, arena, slots, old, ids, prompt):
+        z = (ids.sum(1) + (0 if prompt else arena["sum"][slots, 0])) % 256
+        arena["sum"][slots, 0] = z
+        return z[:, None].expand(-1, 4).float(), torch.zeros(len(z), 256).scatter(
+            1, z[:, None], 5.0
+        ).log_softmax(1)
+
+
+def arena():
+    return CachedByteHost(Host(), 2, 64, 1 << 20)
+
+
+def binding(tag, closed, bad=False):
+    @contextmanager
+    def open_():
+        count = 0
+
+        def observe(data):
+            nonlocal count
+            if bad and count:
+                raise RuntimeError("native append failed")
+            count += len(data)
+
+        s = Session(session_id=tag, advance=observe)
+        try:
+            yield s, tag
+        finally:
+            closed.append(tag)
+
+    return open_
+
+
+@torch.no_grad()
+def test_new_and_continuing_reordered_without_duplicate_encodes_or_capacity_side_effects():
+    a = arena()
+    closed = []
+    service = ByteService(a, direct=lambda resources, lp: lp)
+    x = service.admit(b"\x00\x1e", binding("a", closed), limit=3, row_id=1)
+    assert service.step([x])[0].byte == 30
+    y = service.admit(b"\xff", binding("b", closed), limit=2, row_id=2)
+    with pytest.raises(CapacityError):
+        service.admit(b"x", lambda: pytest.fail("opened before capacity"), limit=1, row_id=3)
+    for bad in ([x, x], [Ticket(x.generation)], []):
+        with pytest.raises(ValueError, match="ticket"):
+            service.step(bad)
+    assert [r.byte for r in service.step([y, x])] == [255, 60]
+    service.release([x])
+    assert closed == ["a"]
+    z = service.admit(b"\x01", binding("c", closed), limit=1, row_id=3)
+    with pytest.raises(ValueError, match="stale"):
+        service.step([x])
+    assert [r.byte for r in service.step([y, z])] == [254, 1]
+    assert not service.ready
+    with pytest.raises(ValueError, match="exhausted"):
+        service.step([z])
+    service.close()
+    assert (
+        set(closed) == {"a", "b", "c"}
+        and a.empty
+        and service.available == 0
+        and service.work["prefill_tokens"] == 4
+        and service.work["step_tokens"] == 2
+    )
+    assert all(not v.count_nonzero() for v in a.slots.values())
+
+
+@torch.no_grad()
+def test_partial_append_failure_poison_all_bindings_and_no_continuation():
+    a = arena()
+    closed = []
+    service = ByteService(a, direct=lambda r, p: p)
+    ts = [service.admit(b"abc", binding(str(i), closed, bad=i == 1), limit=2, row_id=i) for i in range(2)]
+    with pytest.raises(RuntimeError, match="native append failed"):
+        service.step(ts)
+    assert (
+        service.closed
+        and a.empty
+        and set(closed) == {"0", "1"}
+        and not service.work["acknowledged"]
+        and not service.ready
+    )
+    with pytest.raises(ValueError, match="closed"):
+        service.step([ts[0]])
+
+
+def test_admission_uniforms_agree_with_original_after_reorder_drop_and_rerequest():
+    ss = [Session(session_id=f"row{i}") for i in range(3)]
+    for i, s in enumerate(ss):
+        s.observe(b"z" * (i + 1))
+    ids = [7, 16, 2]
+    a = ArrivalUniforms(7530)
+    ref = StreamUniforms(ss, ids, 12, 7530, "cpu")
+    for s, i in zip(ss, ids):
+        a.admit(s, i, 12)
+    torch.manual_seed(40)
+    scores = torch.randn(3, 13)
+    for t in range(12):
+        coords = [(ss[i].id, ss[i].visible + t, t % 6, i % 5) for i in (2, 0, 1)]
+        y = a.sample_factor(scores, [13] * 3, coords)
+        z = ref.sample_factor(scores, [13] * 3, coords)
+        assert y[0] == z[0] and torch.equal(y[1], z[1])
+    a.drop(ss[1].id)
+    assert ss[1].id not in a.tables
+
+
+@torch.no_grad()
+def test_real_cpu_policy_call_drops_private_state_and_rejects_changed_controller():
+    closed = []
+    p = PackedMemoryPolicy(4, dim=8, heads=2).eval()
+    a = arena()
+    e = ByteService(a, policy=p, mode="sample")
+    t = e.admit(b"a", binding("priv", closed), limit=4, row_id=0)
+    r = e.step([t], trace=True)[0]
+    assert r.visible_before == 1 and r.decision.session_id == "priv" and r.decision.mode == "sample"
+    e.release([t])
+    assert not e.noise.tables and not e.ready and closed == ["priv"]
+    y = e.admit(b"other", binding("second", closed), limit=3, row_id=1)
+    p.host.weight.add_(0.1)
+    with pytest.raises(ValueError, match="changed service policy"):
+        e.step([y])
+    assert e.closed and a.empty and not e.noise.tables and closed == ["priv", "second"]
