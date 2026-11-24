@@ -1,0 +1,439 @@
+{
+  "ref": "3ba0a6c8ee3152bfc0b12de05e096cfba3e2f2b9",
+  "attempts": [
+    {
+      "attempt": "attempt1",
+      "pid": 1327864,
+      "start": "556573819",
+      "gpu": "0",
+      "upper": 71,
+      "rc": 0
+    }
+  ],
+  "card_s_upper": 71,
+  "cumulative_x47_upper": 779,
+  "remaining_s": 1021,
+  "total_emitted": 8704,
+  "construction": {
+    "parameters_verified": 2221786584,
+    "tensors": 597,
+    "distinct_storages": 597,
+    "rules": {
+      "Embedding.weight, input divisor 1": 1,
+      "RMSNorm.weight, input divisor 1": 55,
+      "Linear.weight, input divisor 4": 298,
+      "GatedDeltaNet2.A_log, input divisor 1": 27,
+      "GatedDeltaNet2.dt_bias, input divisor 1": 27,
+      "ShortConvolution.weight, input divisor 1": 81,
+      "Linear.weight, input divisor 1": 54,
+      "Linear.bias, input divisor 1": 27,
+      "FusedRMSNormSwishGate.weight, input divisor 1": 27
+    },
+    "build_verify_ns": 336356031,
+    "parameter_bytes": 8887146336,
+    "peak_build_allocated": 9512472576,
+    "width": 2560,
+    "layers": 27
+  },
+  "oracle": {
+    "compared": {
+      "hidden_all_four": 17920,
+      "logp": 1792
+    },
+    "max_error": {
+      "hidden_all_four": 2.1457672119140625e-06,
+      "logp": 3.337860107421875e-06
+    },
+    "scrubbed": true,
+    "distinct_argmax_agree": true,
+    "wall_ns": 3417349108
+  },
+  "setups": {
+    "wide": {
+      "prep_ns": 354381417,
+      "baseline": {
+        "allocated": 8908619264,
+        "reserved": 8975810560,
+        "rss_kib": 2338016
+      },
+      "after_prepare": {
+        "allocated": 9881336320,
+        "reserved": 10013900800,
+        "rss_kib": 2341956
+      },
+      "tensor_bytes": 962953216,
+      "private_bytes": 50331648,
+      "buckets": {
+        "1": {
+          "warmup_steps": 2,
+          "captured": 1,
+          "warmup_ns": 101748196,
+          "capture_and_init_ns": 61969188,
+          "private_pool_reserved": 4194304,
+          "private_pool_allocated": 11264,
+          "device_allocated_after_build": 9881154560,
+          "device_reserved_after_build": 9967763456
+        },
+        "16": {
+          "warmup_steps": 2,
+          "captured": 1,
+          "warmup_ns": 99533592,
+          "capture_and_init_ns": 73399365,
+          "private_pool_reserved": 46137344,
+          "private_pool_allocated": 180224,
+          "device_allocated_after_build": 9881336320,
+          "device_reserved_after_build": 10013900800
+        }
+      },
+      "parameters": 2221786584
+    },
+    "small": {
+      "prep_ns": 320928449,
+      "baseline": {
+        "allocated": 630464512,
+        "reserved": 664797184,
+        "rss_kib": 3253932
+      },
+      "after_prepare": {
+        "allocated": 880860672,
+        "reserved": 964689920,
+        "rss_kib": 3253968
+      },
+      "tensor_bytes": 240762880,
+      "private_bytes": 25165824,
+      "buckets": {
+        "1": {
+          "warmup_steps": 2,
+          "captured": 1,
+          "warmup_ns": 103941069,
+          "capture_and_init_ns": 50523162,
+          "private_pool_reserved": 2097152,
+          "private_pool_allocated": 3584,
+          "device_allocated_after_build": 880801792,
+          "device_reserved_after_build": 941621248
+        },
+        "16": {
+          "warmup_steps": 2,
+          "captured": 1,
+          "warmup_ns": 98111511,
+          "capture_and_init_ns": 56447990,
+          "private_pool_reserved": 23068672,
+          "private_pool_allocated": 57344,
+          "device_allocated_after_build": 880860672,
+          "device_reserved_after_build": 964689920
+        }
+      },
+      "parameters": 149855670
+    }
+  },
+  "metrics": {
+    "b1/wide-bare": {
+      "bytes": 64,
+      "wall_s": 0.920631787,
+      "bytes_per_s": 69.51747800122395,
+      "p50_ms": 12.697368,
+      "p95_ms": 13.021199,
+      "p99_ms": 71.799903,
+      "max_ms": 71.799903,
+      "first_p95_ms": 71.799903,
+      "setup_prompt_s": 0.001063251,
+      "host_submit_s": 0.210761792,
+      "cpu_core_s": 0.9213939999999976,
+      "worker_s": 0.0,
+      "peak_gpu_mib": 9427.83544921875,
+      "arena_mib": 918.34375,
+      "encoded_tokens": 126
+    },
+    "b1/wide-direct": {
+      "bytes": 64,
+      "wall_s": 1.416273396,
+      "bytes_per_s": 45.18901518644356,
+      "p50_ms": 13.043168,
+      "p95_ms": 14.497791,
+      "p99_ms": 306.863438,
+      "max_ms": 306.863438,
+      "first_p95_ms": 306.863438,
+      "setup_prompt_s": 1.669929419,
+      "host_submit_s": 0.213313197,
+      "cpu_core_s": 1.3957950000000008,
+      "worker_s": 0.0,
+      "peak_gpu_mib": 9427.83544921875,
+      "arena_mib": 918.34375,
+      "encoded_tokens": 126
+    },
+    "b1/wide-fused-greedy": {
+      "bytes": 64,
+      "wall_s": 1.599291537,
+      "bytes_per_s": 40.01771942097134,
+      "p50_ms": 23.536194,
+      "p95_ms": 24.022874,
+      "p99_ms": 107.781544,
+      "max_ms": 107.781544,
+      "first_p95_ms": 107.781544,
+      "setup_prompt_s": 1.678539532,
+      "host_submit_s": 0.202760357,
+      "cpu_core_s": 1.5948180000000036,
+      "worker_s": 0.0,
+      "peak_gpu_mib": 9427.83544921875,
+      "arena_mib": 918.34375,
+      "encoded_tokens": 126
+    },
+    "b1/wide-fused-sample": {
+      "bytes": 64,
+      "wall_s": 2.303398844,
+      "bytes_per_s": 27.785027402748838,
+      "p50_ms": 25.461177,
+      "p95_ms": 36.387982,
+      "p99_ms": 362.242568,
+      "max_ms": 362.242568,
+      "first_p95_ms": 362.242568,
+      "setup_prompt_s": 1.727188371,
+      "host_submit_s": 0.213407314,
+      "cpu_core_s": 2.298824999999998,
+      "worker_s": 0.001098632,
+      "peak_gpu_mib": 9427.83935546875,
+      "arena_mib": 918.34375,
+      "encoded_tokens": 126
+    },
+    "b16/wide-bare": {
+      "bytes": 1024,
+      "wall_s": 1.878408527,
+      "bytes_per_s": 545.1423294140529,
+      "p50_ms": 18.418206,
+      "p95_ms": 22.786072,
+      "p99_ms": 601.33593,
+      "max_ms": 601.34832,
+      "first_p95_ms": 601.34691,
+      "setup_prompt_s": 0.001339012,
+      "host_submit_s": 0.72571452,
+      "cpu_core_s": 1.7245859999999986,
+      "worker_s": 0.0,
+      "peak_gpu_mib": 9491.7060546875,
+      "arena_mib": 918.34375,
+      "encoded_tokens": 2016
+    },
+    "b16/wide-direct": {
+      "bytes": 1024,
+      "wall_s": 1.807377335,
+      "bytes_per_s": 566.5668038268279,
+      "p50_ms": 19.209538,
+      "p95_ms": 20.118059,
+      "p99_ms": 328.4158,
+      "max_ms": 328.720041,
+      "first_p95_ms": 328.686051,
+      "setup_prompt_s": 1.676778428,
+      "host_submit_s": 0.232569625,
+      "cpu_core_s": 1.757320000000004,
+      "worker_s": 0.0,
+      "peak_gpu_mib": 9491.7060546875,
+      "arena_mib": 918.34375,
+      "encoded_tokens": 2016
+    },
+    "b16/wide-fused-greedy": {
+      "bytes": 1024,
+      "wall_s": 2.525667123,
+      "bytes_per_s": 405.4374349948729,
+      "p50_ms": 37.844394,
+      "p95_ms": 40.774338,
+      "p99_ms": 131.657138,
+      "max_ms": 131.878548,
+      "first_p95_ms": 131.855688,
+      "setup_prompt_s": 1.762878451,
+      "host_submit_s": 0.228143798,
+      "cpu_core_s": 2.4847569999999983,
+      "worker_s": 0.0,
+      "peak_gpu_mib": 9491.7060546875,
+      "arena_mib": 918.34375,
+      "encoded_tokens": 2016
+    },
+    "b16/wide-fused-sample": {
+      "bytes": 1024,
+      "wall_s": 5.846762774,
+      "bytes_per_s": 175.13965241648438,
+      "p50_ms": 62.60911,
+      "p95_ms": 71.907683,
+      "p99_ms": 1215.559209,
+      "max_ms": 1215.610389,
+      "first_p95_ms": 412.871821,
+      "setup_prompt_s": 1.736738125,
+      "host_submit_s": 0.247907922,
+      "cpu_core_s": 5.825286999999999,
+      "worker_s": 1.148409293,
+      "peak_gpu_mib": 9491.7646484375,
+      "arena_mib": 918.34375,
+      "encoded_tokens": 2016
+    },
+    "b1/small-bare": {
+      "bytes": 64,
+      "wall_s": 0.351818743,
+      "bytes_per_s": 181.91185453698242,
+      "p50_ms": 3.726985,
+      "p95_ms": 3.807086,
+      "p99_ms": 61.302708,
+      "max_ms": 61.302708,
+      "first_p95_ms": 61.302708,
+      "setup_prompt_s": 0.001085511,
+      "host_submit_s": 0.212918879,
+      "cpu_core_s": 0.35237299999999294,
+      "worker_s": 0.0,
+      "peak_gpu_mib": 841.11962890625,
+      "arena_mib": 229.609375,
+      "encoded_tokens": 126
+    },
+    "b1/small-direct": {
+      "bytes": 64,
+      "wall_s": 0.885146227,
+      "bytes_per_s": 72.30443744522678,
+      "p50_ms": 4.172166,
+      "p95_ms": 4.894767,
+      "p99_ms": 314.22832,
+      "max_ms": 314.22832,
+      "first_p95_ms": 314.22832,
+      "setup_prompt_s": 1.65692224,
+      "host_submit_s": 0.223041122,
+      "cpu_core_s": 0.8635010000000025,
+      "worker_s": 0.0,
+      "peak_gpu_mib": 841.11962890625,
+      "arena_mib": 229.609375,
+      "encoded_tokens": 126
+    },
+    "b1/small-fused-greedy": {
+      "bytes": 64,
+      "wall_s": 1.056876272,
+      "bytes_per_s": 60.55581121041575,
+      "p50_ms": 14.765041,
+      "p95_ms": 15.432262,
+      "p99_ms": 71.284862,
+      "max_ms": 71.284862,
+      "first_p95_ms": 71.284862,
+      "setup_prompt_s": 1.686551292,
+      "host_submit_s": 0.213621248,
+      "cpu_core_s": 1.0527689999999978,
+      "worker_s": 0.0,
+      "peak_gpu_mib": 841.11962890625,
+      "arena_mib": 229.609375,
+      "encoded_tokens": 126
+    },
+    "b1/small-fused-sample": {
+      "bytes": 64,
+      "wall_s": 1.76890694,
+      "bytes_per_s": 36.18053530843177,
+      "p50_ms": 17.986256,
+      "p95_ms": 29.914993,
+      "p99_ms": 330.775353,
+      "max_ms": 330.775353,
+      "first_p95_ms": 330.775353,
+      "setup_prompt_s": 1.578334517,
+      "host_submit_s": 0.216509977,
+      "cpu_core_s": 1.7581140000000022,
+      "worker_s": 0.000993501,
+      "peak_gpu_mib": 841.12353515625,
+      "arena_mib": 229.609375,
+      "encoded_tokens": 126
+    },
+    "b16/small-bare": {
+      "bytes": 1024,
+      "wall_s": 0.487635888,
+      "bytes_per_s": 2099.9274770358984,
+      "p50_ms": 5.944609,
+      "p95_ms": 6.153599,
+      "p99_ms": 64.175172,
+      "max_ms": 64.186272,
+      "first_p95_ms": 64.185282,
+      "setup_prompt_s": 0.001486432,
+      "host_submit_s": 0.219752146,
+      "cpu_core_s": 0.48805300000000784,
+      "worker_s": 0.0,
+      "peak_gpu_mib": 857.08984375,
+      "arena_mib": 229.609375,
+      "encoded_tokens": 2016
+    },
+    "b16/small-direct": {
+      "bytes": 1024,
+      "wall_s": 1.366450994,
+      "bytes_per_s": 749.3865528264968,
+      "p50_ms": 10.987526,
+      "p95_ms": 19.457187,
+      "p99_ms": 326.542157,
+      "max_ms": 326.920947,
+      "first_p95_ms": 326.885607,
+      "setup_prompt_s": 1.772221926,
+      "host_submit_s": 0.21901054,
+      "cpu_core_s": 1.317887999999989,
+      "worker_s": 0.0,
+      "peak_gpu_mib": 857.08984375,
+      "arena_mib": 229.609375,
+      "encoded_tokens": 2016
+    },
+    "b16/small-fused-greedy": {
+      "bytes": 1024,
+      "wall_s": 1.744178955,
+      "bytes_per_s": 587.0957203471131,
+      "p50_ms": 25.415356,
+      "p95_ms": 25.898437,
+      "p99_ms": 87.150585,
+      "max_ms": 87.450405,
+      "first_p95_ms": 87.423415,
+      "setup_prompt_s": 1.64962134,
+      "host_submit_s": 0.218703429,
+      "cpu_core_s": 1.7032490000000067,
+      "worker_s": 0.0,
+      "peak_gpu_mib": 857.08984375,
+      "arena_mib": 229.609375,
+      "encoded_tokens": 2016
+    },
+    "b16/small-fused-sample": {
+      "bytes": 1024,
+      "wall_s": 4.898739607,
+      "bytes_per_s": 209.03336003750155,
+      "p50_ms": 49.536221,
+      "p95_ms": 58.008963,
+      "p99_ms": 1170.008713,
+      "max_ms": 1170.073224,
+      "first_p95_ms": 365.193053,
+      "setup_prompt_s": 1.716415315,
+      "host_submit_s": 0.224563574,
+      "cpu_core_s": 4.8640089999999985,
+      "worker_s": 1.124026287,
+      "peak_gpu_mib": 857.1484375,
+      "arena_mib": 229.609375,
+      "encoded_tokens": 2016
+    }
+  },
+  "mismatches": [],
+  "paired": {
+    "b1/bare": {
+      "matched": true,
+      "wide_over_small_rate": 0.3821492457331369
+    },
+    "b1/direct": {
+      "matched": true,
+      "wide_over_small_rate": 0.6249825983457221
+    },
+    "b1/fused-greedy": {
+      "matched": true,
+      "wide_over_small_rate": 0.6608402830559091
+    },
+    "b1/fused-sample": {
+      "matched": true,
+      "wide_over_small_rate": 0.7679551218876968
+    },
+    "b16/bare": {
+      "matched": true,
+      "wide_over_small_rate": 0.2596005506740334
+    },
+    "b16/direct": {
+      "matched": true,
+      "wide_over_small_rate": 0.7560407932193086
+    },
+    "b16/fused-greedy": {
+      "matched": true,
+      "wide_over_small_rate": 0.6905814860226932
+    },
+    "b16/fused-sample": {
+      "matched": true,
+      "wide_over_small_rate": 0.8378550312977006
+    }
+  },
+  "feasible": true
+}
