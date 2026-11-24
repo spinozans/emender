@@ -58,6 +58,47 @@ def audit(root=ROOT):
         == (2048, 8, 512, 32, load(HERE / "receipts/memory-program-t1/attempt1/identity.json")["chunk_sha"]),
         "wrong identities",
     )
+    if not (r / "device-parity.json").exists():
+        # Post-run disposition for the actual build failure, never treat a missing oracle as success.
+        msg = "shared memory, Required: 122880, Hardware limit: 101376."
+        text = (r / "console").read_text()
+        a = aa[-1]
+        ini = fields(r / "initial")
+        last = fields(r / "last")
+        obs = [json.loads(s) for s in (r / "survival.jsonl").read_text().splitlines()]
+        end = load(r / "progress.json")
+        require(
+            not good
+            and a["rc"] == 1
+            and msg in text
+            and "recompute_w_u_fwd_gdn2_kernel" in text
+            and "triton.runtime.errors.OutOfResources:" in text
+            and not list(r.glob("*-b[0-9]*.json"))
+            and not (r / "setup.json").exists()
+            and end["phase"] == "checking"
+            and end["total_emitted"] == 0
+            and all(idn["owner"][k] == v for k, v in ini.items() if k != "heartbeat")
+            and all(
+                (x["owner"], x["ppid"], x["starttime"], x["progress"]) == (a["pid"], 1, a["start"], end)
+                for x in obs
+            )
+            and int(ini["heartbeat"]) < max(x["heartbeat"] for x in obs) <= int(last["heartbeat"]),
+            "unclassified failure or incomplete witness",
+        )
+        return dict(
+            ref=ref,
+            attempts=aa,
+            card_s_upper=paid,
+            cumulative_x47_upper=prev + paid,
+            remaining_s=1800 - prev - paid,
+            disposition="native FP32 chunk kernel cannot launch",
+            shared_required_bytes=122880,
+            shared_limit_bytes=101376,
+            completed_oracle_sets=0,
+            total_emitted=0,
+            qualified=False,
+            promote=False,
+        )
     dev = load(r / "device-parity.json")
     require(
         [c["frontier"] for c in dev["cases"]] == [63, 65, 128, 1025, 2047, 2048, 129, 64, 1026, 66, 65, 513]

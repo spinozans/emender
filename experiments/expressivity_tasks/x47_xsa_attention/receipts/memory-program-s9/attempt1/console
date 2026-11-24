@@ -1,0 +1,102 @@
+gpu_lease: granted GPUs: 0 (pid 1384421)
+[pin-autotune] pinned mode: 18 kernels / 30 (name,key) configs from registry (set NDM_PIN_TRITON_AUTOTUNE=0 to restore sweep)
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/erikg/emender/experiments/expressivity_tasks/x47_xsa_attention/long_prefill_bench.py", line 229, in <module>
+    main(ap.parse_args().run)
+  File "/home/erikg/emender/.venv/lib/python3.12/site-packages/torch/utils/_contextlib.py", line 120, in decorate_context
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/experiments/expressivity_tasks/x47_xsa_attention/long_prefill_bench.py", line 185, in main
+    check(run, net, ws)
+  File "/home/erikg/emender/.venv/lib/python3.12/site-packages/torch/utils/_contextlib.py", line 120, in decorate_context
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/experiments/expressivity_tasks/x47_xsa_attention/long_prefill_bench.py", line 100, in check
+    audit(a.prefill(ids, ws), list(range(5)), ws, "prefill")
+          ^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/ndm/memory_program/host_cache.py", line 137, in prefill
+    return self._run(handles, ix, prompts, True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/ndm/memory_program/host_cache.py", line 163, in _run
+    h, lp = self.backend.encode(self.slots, slots, pos, ids, prompt)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/ndm/memory_program/resident_host.py", line 63, in encode
+    return super().encode(arena, slots, old, ids, prompt)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/ndm/memory_program/recurrent_host.py", line 111, in encode
+    delta, final = block.layer(block.norm(x), exchange)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1775, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1786, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/ndm/models/external_gdn2.py", line 455, in forward
+    gdn_out, cache = self.gdn2(x, h0, **kwargs)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1775, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1786, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/ndm/models/external_gdn2.py", line 377, in forward
+    output, _, cache = self.gdn2(x, past_key_values=h0, use_cache=True)
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1775, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1786, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/GatedDeltaNet-2/lit_gpt/gdn2.py", line 345, in forward
+    o, recurrent_state = chunk_gdn2(
+                         ^^^^^^^^^^^
+  File "/home/erikg/emender/.venv/lib/python3.12/site-packages/torch/_dynamo/eval_frame.py", line 1044, in _fn
+    return fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/GatedDeltaNet-2/lit_gpt/gdn2_ops/chunk_gdn2.py", line 1187, in chunk_gdn2
+    return ChunkGDN2Function.apply(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/.venv/lib/python3.12/site-packages/torch/autograd/function.py", line 581, in apply
+    return super().apply(*args, **kwargs)  # type: ignore[misc]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/.venv/lib/python3.12/site-packages/fla/utils.py", line 234, in wrapper
+    return fn(*processed_args, **processed_kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/.venv/lib/python3.12/site-packages/torch/amp/autocast_mode.py", line 527, in decorate_fwd
+    return fwd(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/GatedDeltaNet-2/lit_gpt/gdn2_ops/chunk_gdn2.py", line 2075, in forward
+    w_wy, u_wy, qg, kg, v_new, h, initial_state) = chunk_gdn2_fwd(
+                                                   ^^^^^^^^^^^^^^^
+  File "/home/erikg/GatedDeltaNet-2/lit_gpt/gdn2_ops/chunk_gdn2.py", line 1006, in chunk_gdn2_fwd
+    w, u, qg, kg, Aqk, Akk = chunk_gdn2_fwd_intra(
+                             ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/GatedDeltaNet-2/lit_gpt/gdn2_ops/chunk_gdn2.py", line 889, in chunk_gdn2_fwd_intra
+    w, u, qg, kg = recompute_w_u_fwd_gdn2(
+                   ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/GatedDeltaNet-2/lit_gpt/gdn2_ops/chunk_gdn2.py", line 932, in recompute_w_u_fwd_gdn2
+    recompute_w_u_fwd_gdn2_kernel[(NT, B * H)](
+  File "/home/erikg/emender/.venv/lib/python3.12/site-packages/triton/runtime/jit.py", line 419, in <lambda>
+    return lambda *args, **kwargs: self.run(grid=grid, warmup=False, *args, **kwargs)
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/.venv/lib/python3.12/site-packages/triton/runtime/autotuner.py", line 452, in run
+    return self.fn.run(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/ndm/triton/pin_autotune.py", line 253, in _pinned_run
+    ret = self.fn.run(*args, **kwargs, **config.all_kwargs())
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/.venv/lib/python3.12/site-packages/triton/runtime/jit.py", line 756, in run
+    launch_metadata = kernel.launch_metadata(grid, stream, *bound_args.values())
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/erikg/emender/.venv/lib/python3.12/site-packages/triton/compiler/compiler.py", line 490, in launch_metadata
+    self._init_handles()
+  File "/home/erikg/emender/.venv/lib/python3.12/site-packages/triton/compiler/compiler.py", line 464, in _init_handles
+    raise_(OutOfResources(self.metadata.shared, max_shared, "shared memory"))
+  File "/home/erikg/emender/.venv/lib/python3.12/site-packages/triton/compiler/compiler.py", line 456, in raise_
+    raise err
+triton.runtime.errors.OutOfResources: out of resource: shared memory, Required: 122880, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.
