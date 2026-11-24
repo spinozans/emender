@@ -89,3 +89,71 @@ def test_packet_cannot_publish_partial_oversize_trainable_or_nonfinite_values(tm
         replace(spec, rows=(spec.rows[0], spec.rows[0]))
     with pytest.raises(ValueError):
         replace(spec, rows=(replace(spec.rows[0], length=4), spec.rows[1]))
+
+
+class OneByte:
+    width = 4
+    device = torch.device("cpu")
+    max_context = 16
+
+    def __init__(self):
+        self.net = torch.nn.Module().eval()
+        self.calls = []
+
+    def spec(self, _):
+        return {"sum": ((1,), torch.long)}
+
+    def encode(self, store, slots, old, ids, prompt):
+        assert ids.shape == (len(slots), 1) and all(v == old[0] for v in old)
+        self.calls.append((prompt, old[0], ids.tolist()))
+        result = (ids[:, 0] + store["sum"][slots, 0]) % 256
+        store["sum"][slots, 0] = result
+        return result[:, None].expand(-1, 4).float(), torch.zeros(len(slots), 256).scatter_(
+            1, result[:, None], 2.0
+        ).log_softmax(1)
+
+
+def test_record_frontiers_consumes_only_actual_bytes_and_resets_at_capacity():
+    from ndm.memory_program.host_cache import CachedByteHost
+    from ndm.memory_program.stream_packet import record_frontiers
+
+    x = OneByte()
+    arena = CachedByteHost(x, 2, 16, 65536)
+    spec, _, _ = sample()
+    words = [b"\x00\x1e\xff", b"bar", b"foo"]
+    spec = replace(spec, rows=spec.rows + (Window.observe(15, 20, words[2]),))
+    out = record_frontiers(arena, spec, words, byte_limit=16384)
+    assert arena.empty and all(not z.count_nonzero() for z in arena.slots.values())
+    assert [
+        (j == 0, j, [[w[j]] for w in block]) for block in (words[:2], words[2:]) for j in range(3)
+    ] == x.calls
+    expected = torch.tensor([list(w) for w in words]).cumsum(1) % 256
+    assert (
+        torch.equal(out[:, :, 0], expected.float())
+        and torch.equal(out[:, :, 4:].argmax(-1), expected)
+        and out.shape == (3, 3, 260)
+        and not out.requires_grad
+    )
+    short = [w[:2] for w in words]
+    s = replace(spec, rows=tuple(Window.observe(r.document, r.start, w) for r, w in zip(spec.rows, short)))
+    other = record_frontiers(arena, s, short, byte_limit=16384)
+    assert torch.equal(other, out[:, :2])
+
+
+def test_invalid_frozen_stream_never_displaces_another_admission():
+    from ndm.memory_program.host_cache import CachedByteHost
+    from ndm.memory_program.stream_packet import record_frontiers
+
+    x = OneByte()
+    arena = CachedByteHost(x, 2, 16, 65536)
+    spec, _, _ = sample()
+    ws = [b"\x00\x1e\xff", b"bar"]
+    t = arena.admit("other")
+    with pytest.raises(ValueError):
+        record_frontiers(arena, spec, ws, byte_limit=16384)
+    assert not arena.empty and not x.calls
+    arena.release([t])
+    for words, cap in [(ws[::-1], 16384), (ws, 10)]:
+        with pytest.raises(ValueError):
+            record_frontiers(arena, spec, words, byte_limit=cap)
+        assert arena.empty and not x.calls

@@ -15,13 +15,14 @@ def valid_sha(s):
     return isinstance(s, str) and len(s) == 64 and all(c in "0123456789abcdef" for c in s)
 
 
-def audit(root=ROOT, packets=None):
-    prev = load(HERE / "receipts/memory-program-s13/verified.json")["cumulative_x47_upper"]
-    require(prev == 1213, "prior charge")
+def audit(root=ROOT, packets=None, *, stream=False):
+    prior = "t3" if stream else "s13"
+    prev = load(HERE / f"receipts/memory-program-{prior}/verified.json")["cumulative_x47_upper"]
+    require(prev == (1227 if stream else 1213), "prior charge")
     aa, good = ledger(root, 8192, work_key="total_targets", actor_key="trainer_pid")
     cost = sum(a["upper"] for a in aa)
     # A failed prefix oracle is a terminal disposition, never successful packet/update parity.
-    if not good:
+    if not good and not stream:
         require(len(aa) == 1 and aa[0]["rc"] == 1 and 0 < cost <= 145, "unclassified producer failure")
         r = root / aa[0]["attempt"]
         ref = (root / "gated-ref").read_text().strip()
@@ -77,18 +78,26 @@ def audit(root=ROOT, packets=None):
             standalone_cpu_targets=0,
             host_updates=0,
         )
-    require(len(good) == 1 and 0 < cost <= 145, "no budgeted producer")
+    require(len(good) == 1 and 0 < cost <= (160 if stream else 145), "no budgeted producer")
     r = good[0]
     ref = (root / "gated-ref").read_text().strip()
     end = fields(r / "released")
     i = load(r / "identity.json")
     orig = load(HERE / "receipts/memory-program-t1/attempt1/identity.json")
     q = (root / "qualification.txt").read_text().splitlines()[-1]
+    changing = {"owner", "ref", "trainer_pid"}
+    if stream:
+        changing.update(("microbatch", "precision"))
+        require(
+            i["microbatch"] == 16
+            and i["precision"] == "FP32 eval recurrence / normalized byte log probabilities",
+            "not the served host",
+        )
     require(
-        "97 passed" in q
+        ("99 passed" if stream else "97 passed") in q
         and not {"failed", "skipped"}.intersection(q.split())
         and ref == i["ref"] == (r / "ref").read_text().strip()
-        and all(i[k] == v for k, v in orig.items() if k not in ("owner", "ref", "trainer_pid"))
+        and all(i[k] == v for k, v in orig.items() if k not in changing)
         and i["frozen_host"]
         and i["opt"] == dict(lr=0.002, weight_decay=0.01, foreach=False)
         and i["clip"] == 1.0
@@ -135,7 +144,11 @@ def audit(root=ROOT, packets=None):
             and spec["parameters"] == count
             and spec["weights"] == i["host"]["checkpoint"]
             and spec["native"] == i["host"]
-            and spec["chunk"] == i["chunk_sha"]
+            and (
+                (spec["graph_width"] == 16 and spec["context"] == 128 and "chunk" not in spec)
+                if stream
+                else spec["chunk"] == i["chunk_sha"]
+            )
             and spec["code"] == ref
             and p["payload_bytes"] == 32 * 128 * 512 * 4
             and p["bytes"] == len(prefix) + p["payload_bytes"] <= 9 << 20
@@ -145,13 +158,39 @@ def audit(root=ROOT, packets=None):
         )
         proof = load(r / (name + "-build.json"))
         pre = load(r / (name + "-prefix.json"))
+        if stream:
+            arena = load(r / (name + "-arena.json"))
+            w = p["work"]
+            expected = {"stock-" + str(j): 4 * 512 for j in (1, 31, 63)}
+            expected["streaming-segment-128"] = 16 * 512
+            require(
+                0 < arena["private_bytes"] <= 256 << 20
+                and arena["tensor_bytes"] == (240762880 if name == "retained" else 962953216)
+                and pre["argmax"]
+                and pre["scrubbed"]
+                and pre["short_exact"] == p["prefix_exact"] == 16 * 63 * 512
+                and pre["elements"] == expected
+                and sum(expected.values()) == p["prefix_elements"]
+                and set(pre["max_tolerance_fraction"]) == set(expected)
+                and all(0 <= v <= 1 for v in pre["max_tolerance_fraction"].values())
+                and max(pre["max_errors"].values()) == p["prefix_max_error"]
+                and w["prefill_tokens"] == w["released"] == 32
+                and w["prefill_batches"] == 2
+                and w["step_tokens"] == 4064
+                and w["step_batches"] == 254,
+                "missing serving-frontier proof",
+            )
+        else:
+            require(
+                p["prefix_elements"] == pre["elements"] == 4 * 63 * 512
+                and pre["violations"] == 0
+                and math.isfinite(pre["max_error"])
+                and pre["max_error"] == p["prefix_max_error"],
+                "missing chunk prefix proof",
+            )
         require(
             proof["parameters"] == count
             and proof["shape_check"] == p["shape_check"]
-            and p["prefix_elements"] == pre["elements"] == 4 * 63 * 512
-            and pre["violations"] == 0
-            and math.isfinite(pre["max_error"])
-            and pre["max_error"] == p["prefix_max_error"]
             and p["host_gradients"] == 0
             and p["extract_ns"] == p["encode_copy_ns"] + p["hash_publish_ns"]
             and 0 < p["peak_allocated"] <= p["peak_reserved"],

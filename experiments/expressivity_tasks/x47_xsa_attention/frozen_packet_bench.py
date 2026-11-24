@@ -348,10 +348,10 @@ def no_card():
     )
 
 
-def learner(root):
+def learner(root, *, bind=binding, lease_cap=145):
     no_card()
     aa, good = ledger(root, 8192, work_key="total_targets", actor_key="trainer_pid")
-    require(len(good) == 1 and sum(a["upper"] for a in aa) <= 145, "no released, qualified producer")
+    require(len(good) == 1 and sum(a["upper"] for a in aa) <= lease_cap, "no released, qualified producer")
     run = good[0]
     release = fields(run / "released")
     stamp = time_ns()
@@ -387,7 +387,7 @@ def learner(root):
             )
 
         prog("open verified packet", 0)
-        b, spec = binding(name, selected, ws, data, idn)
+        b, spec = bind(name, selected, ws, data, idn)
         meta = json.loads((run / (name + "-packet.json")).read_text())
         require(meta["model_spec"] == spec, "wrong producer recipe")
         tm = clock()
