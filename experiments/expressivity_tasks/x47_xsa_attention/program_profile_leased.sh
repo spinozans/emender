@@ -8,7 +8,7 @@ extra=(); kind=${2:-p1}; case "$kind" in
   s1) cap=420; gate=55; module=serving_bench;;
   s2) cap=260; gate=59; module=serving_bench; extra=(--cohort);;
   s3) cap=200; gate=65; module=cached_host_bench;;
-  s4) cap=360; gate=67; module=large_host_bench; export PYTORCH_ALLOC_CONF=expandable_segments:True;;
+  s4) cap=360; gate=67; module=large_host_bench; export PYTORCH_ALLOC_CONF=expandable_segments:True PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True;;
   *) exit 2;;
 esac
 root=output/memory-program-$kind; dir=$root/attempt${1:?attempt required}; D=experiments/expressivity_tasks/x47_xsa_attention

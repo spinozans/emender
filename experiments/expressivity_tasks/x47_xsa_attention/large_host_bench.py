@@ -189,6 +189,22 @@ def bare(run, net, host_cls, block, ix, ws, prior, label):
 
 def main(run):
     # prepare verifies the entire P2 controller, panel and mount identity, no optimizer/eval.
+    # The historical loader checks the allocator snapshot, not an environment spelling.
+    # Apply the exact registered native-allocator option before any model allocation.
+    from .workbench_run import check_gpu_owner
+
+    check_gpu_owner()
+    require(
+        all(
+            os.getenv(k) == "expandable_segments:True"
+            for k in ("PYTORCH_ALLOC_CONF", "PYTORCH_CUDA_ALLOC_CONF")
+        ),
+        "wrong allocator launch",
+    )
+    torch.cuda.memory._set_allocator_settings("expandable_segments:True")
+    settings = torch.cuda.memory._snapshot().get("allocator_settings", {})
+    dump(run / "allocator.json", settings)
+    require(settings.get("expandable_segments") is True, "allocator did not enable expandable segments")
     c14, eager, fused, selected, windows, manifest = prepare(run)
     del c14
     torch.cuda.empty_cache()
