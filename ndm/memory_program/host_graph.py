@@ -30,11 +30,11 @@ class StepGraph(RecurrentHost):
         ):
             raise ValueError("foreign arena/stream/thread or closed host graph")
 
-    def build(self, arena, b, *, capture):
+    def build(self, arena, b, *, capture, warm_stream=None):
         if (
             self.prepared
             or not arena.empty
-            or arena.backend is not self
+            or not (arena.backend is self or getattr(arena.backend, "buckets", {}).get(b) is self)
             or not 1 <= b <= min(arena.capacity, arena.reserve)
         ):
             raise ValueError("build graph on an empty compatible arena")
@@ -57,7 +57,9 @@ class StepGraph(RecurrentHost):
             for t in arena.slots.values():
                 t[arena.capacity :].zero_()
 
-        warm = torch.cuda.Stream(device=self.device)
+        warm = torch.cuda.Stream(device=self.device) if warm_stream is None else warm_stream
+        if warm.device != self.device or warm.cuda_stream == self.stream:
+            raise ValueError("need a distinct same-device preparation stream")
         warm.wait_stream(torch.cuda.current_stream(self.device))
         start = perf_counter_ns()
         with torch.cuda.stream(warm):
