@@ -1,0 +1,91 @@
+from dataclasses import replace
+from hashlib import sha256
+
+import pytest
+import torch
+from ndm.memory_program import Session
+from ndm.memory_program.frozen_packet import Window, PacketBinding, FrozenPacket, write_packet
+
+
+def sample():
+    rows = (Window.observe(7, 100, b"\x00\x1e\xff"), Window.observe(11, 31, b"bar"))
+    spec = PacketBinding("a" * 64, "b" * 64, "train", 4, rows)
+    x = torch.tensor([[0, 30, 255], [98, 97, 114]])
+    return spec, x, torch.arange(2 * 3 * 260).view(spec.shape).float()
+
+
+def test_packet_is_exact_bound_to_fresh_origins_and_no_mutable_alias(tmp_path):
+    spec, x, v = sample()
+    path = tmp_path / "data"
+    sha, size = write_packet(path, spec, v, byte_limit=16384)
+    assert (
+        path.stat().st_size == size
+        and sha == sha256(path.read_bytes()).hexdigest()
+        and path.stat().st_mode & 0o777 == 0o600
+    )
+    bound = FrozenPacket.load(path, spec, sha, byte_limit=size)
+    ss = [Session(document=r.document, start=r.start) for r in spec.rows]
+    encode = bound.encoder(ss)
+    h, p = encode(x)
+    assert torch.equal(v, torch.cat((h, p), -1)) and not h.requires_grad
+    h.fill_(100)
+    assert torch.equal(encode(x)[0], v[:, :, :4])
+    v.zero_()
+    assert encode(x)[0].abs().max() > 0
+    for ids in [x.flip(0), x + 256, x.int(), x[:, :2]]:
+        with pytest.raises(ValueError):
+            encode(ids)
+    with pytest.raises(ValueError):
+        bound.encoder(ss[::-1])(x)
+    ss[0].observe(b"x")
+    with pytest.raises(ValueError):
+        encode(x)
+
+
+def test_packet_rejects_stale_model_source_offsets_split_rows_truncation_and_bit_corruption(tmp_path):
+    spec, x, v = sample()
+    p = tmp_path / "values"
+    h, size = write_packet(p, spec, v, byte_limit=12000)
+    for b in [
+        replace(spec, encoder_sha="c" * 64),
+        replace(spec, source_sha="d" * 64),
+        replace(spec, split="dev"),
+        replace(spec, rows=spec.rows[::-1]),
+        replace(spec, rows=(replace(spec.rows[0], start=99), spec.rows[1])),
+    ]:
+        with pytest.raises(ValueError):
+            FrozenPacket.load(p, b, h, byte_limit=12000)
+    with pytest.raises(ValueError):
+        FrozenPacket.load(p, spec, "0" * 64, byte_limit=size)
+    raw = p.read_bytes()
+    for buf in [raw[:-1], raw + b"\x00", raw[:-1] + bytes([raw[-1] ^ 1])]:
+        p.write_bytes(buf)
+        with pytest.raises(ValueError):
+            FrozenPacket.load(p, spec, h, byte_limit=size)
+
+
+def test_packet_cannot_publish_partial_oversize_trainable_or_nonfinite_values(tmp_path):
+    spec, _, v = sample()
+    p = tmp_path / "values"
+    bad = v.clone()
+    bad[0, 2, 0] = torch.nan
+    for x, cap in [
+        (v, 24),
+        (v.clone().requires_grad_(), 16384),
+        (bad, 16384),
+        (v.half(), 16384),
+        (v[:, 1:], 16384),
+    ]:
+        with pytest.raises(ValueError):
+            write_packet(p, spec, x, byte_limit=cap)
+        assert not list(tmp_path.iterdir())
+    h, size = write_packet(p, spec, v, byte_limit=16384)
+    with pytest.raises(FileExistsError):
+        write_packet(p, spec, v + 1, byte_limit=16384)
+    with pytest.raises(ValueError):
+        FrozenPacket.load(p, spec, h, byte_limit=size - 1)
+    assert list(tmp_path.iterdir()) == [p] and sha256(p.read_bytes()).hexdigest() == h
+    with pytest.raises(ValueError):
+        replace(spec, rows=(spec.rows[0], spec.rows[0]))
+    with pytest.raises(ValueError):
+        replace(spec, rows=(replace(spec.rows[0], length=4), spec.rows[1]))

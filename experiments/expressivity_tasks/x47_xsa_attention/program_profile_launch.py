@@ -31,6 +31,7 @@ def main():
         "arrivals": ("s12", 2160),
         "sparse-clock": ("t2", 9216),
         "open-cohort": ("s13", 1392),
+        "frozen-packets": ("t3", 8192),
     }
     for name in profiles:
         kinds.add_argument("--" + name, action="store_const", const=name, dest="profile")
@@ -90,11 +91,11 @@ def main():
                 if (
                     expected is not None
                     and prog["phase"] == "complete"
-                    and prog["total_targets" if kind in ("t1", "t2") else "total_emitted"] == expected
+                    and prog["total_targets" if kind in ("t1", "t2", "t3") else "total_emitted"] == expected
                     and int(now["heartbeat"]) > int(initial["heartbeat"])
                 ):
                     (folder / "watch-ack").write_text(
-                        f"observed all {expected} {'gradient targets' if kind in ('t1', 't2') else 'emitted bytes'} under renewed live lease\n"
+                        f"observed all {expected} {'gradient targets' if kind in ('t1', 't2', 't3') else 'emitted bytes'} under renewed live lease\n"
                     )
                 print(obs, flush=True)
                 prev = prog

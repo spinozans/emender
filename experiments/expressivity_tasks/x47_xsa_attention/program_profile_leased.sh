@@ -20,6 +20,7 @@ extra=(); kind=${2:-p1}; case "$kind" in
   s12) cap=150; gate=88; module=arrival_service_bench; export PYTORCH_ALLOC_CONF=expandable_segments:True PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True;;
   t2) cap=155; gate=92; module=sparse_clock_bench; export PYTORCH_ALLOC_CONF=expandable_segments:True PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True;;
   s13) cap=115; gate=94; module=open_cohort_bench; export PYTORCH_ALLOC_CONF=expandable_segments:True PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True;;
+  t3) cap=145; gate=97; module=frozen_packet_bench; export PYTORCH_ALLOC_CONF=expandable_segments:True PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True;;
   *) exit 2;;
 esac
 root=output/memory-program-$kind; dir=$root/attempt${1:?attempt required}; D=experiments/expressivity_tasks/x47_xsa_attention
@@ -33,7 +34,7 @@ tail -n 1 "$root/qualification.txt" | grep -Eq "^=+ ${gate} passed in [0-9.]+s =
 used=0
 for old in "$root"/attempt*/initial; do [[ -f $old ]] || continue; parent=${old%/initial}; [[ -f $parent/released ]]; if [[ $kind != p1 ]] && grep -qx 'rc=0' "$parent/released"; then echo "$kind already completed"; exit 1; fi; created=$(awk -F= '$1=="created"{print $2}' "$old"); released=$(awk -F= '$1=="released_epoch"{print $2}' "$parent/released"); [[ $released -ge $created ]]; used=$((used+released-created+1)); done
 limit=$((cap-used-12)); [[ $limit -gt 15 ]]
-if [[ $kind =~ ^(t1|t2|s9|s10|s11|s12|s13)$ ]]; then [[ $(($(date +%s)+limit+12)) -le 1795531800 ]]; fi
+if [[ $kind =~ ^(t1|t2|t3|s9|s10|s11|s12|s13)$ ]]; then [[ $(($(date +%s)+limit+12)) -le 1795531800 ]]; fi
 export OMP_NUM_THREADS=4 GPU_LEASE_VISIBLE=0,1 GPU_LEASE_HB_INTERVAL=2 PYTHONUNBUFFERED=1 CUDA_DEVICE_ORDER=PCI_BUS_ID
 lease=$(scripts/gpu_lease.sh acquire 1 --no-wait); eval "$lease"; file=${GPU_LEASE_DIR:-.wg/gpu_leases}/$GPU_LEASE_HELD
 finish(){ rc=$?; set +e; cp "$file" "$dir/last"; gpu_lease_release; if grep -qx "pid=$$" "$file" 2>/dev/null; then rc=1; fi; printf 'released_epoch=%s\nrc=%s\n' "$(date +%s)" "$rc" > "$dir/released.tmp"; mv "$dir/released.tmp" "$dir/released"; exit "$rc"; }; trap finish EXIT

@@ -1,0 +1,243 @@
+"""Check T3 after release without raw bytes, checkpoints, CUDA or private feature storage."""
+
+import argparse, hashlib, json, math, struct
+from pathlib import Path
+from .serving_verify import HERE, ledger, fields, load, require
+
+ROOT = HERE / "receipts/memory-program-t3"
+
+
+def encoded(obj):
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii")
+
+
+def valid_sha(s):
+    return isinstance(s, str) and len(s) == 64 and all(c in "0123456789abcdef" for c in s)
+
+
+def audit(root=ROOT, packets=None):
+    prev = load(HERE / "receipts/memory-program-s13/verified.json")["cumulative_x47_upper"]
+    require(prev == 1213, "prior charge")
+    aa, good = ledger(root, 8192, work_key="total_targets", actor_key="trainer_pid")
+    cost = sum(a["upper"] for a in aa)
+    require(len(good) == 1 and 0 < cost <= 145, "no budgeted producer")
+    r = good[0]
+    ref = (root / "gated-ref").read_text().strip()
+    end = fields(r / "released")
+    i = load(r / "identity.json")
+    orig = load(HERE / "receipts/memory-program-t1/attempt1/identity.json")
+    q = (root / "qualification.txt").read_text().splitlines()[-1]
+    require(
+        "97 passed" in q
+        and not {"failed", "skipped"}.intersection(q.split())
+        and ref == i["ref"] == (r / "ref").read_text().strip()
+        and all(i[k] == v for k, v in orig.items() if k not in ("owner", "ref", "trainer_pid"))
+        and i["frozen_host"]
+        and i["opt"] == dict(lr=0.002, weight_decay=0.01, foreach=False)
+        and i["clip"] == 1.0
+        and i["artifact_cap"] == 9 << 20,
+        "identity or CPU gate",
+    )
+    cpu = root / "cpu-learner"
+    done = load(cpu / "complete.json")
+    require(
+        done["learner_pid"] != i["trainer_pid"]
+        and done["ref"] == ref
+        and done["visible"] == ""
+        and not done["cuda_initialized"]
+        and not done["cuda_available"]
+        and done["threads"] == 4
+        and done["producer_release_epoch"] == int(end["released_epoch"])
+        and done["end_epoch_ns"] > done["start_epoch_ns"] >= int(end["released_epoch"]) * 10**9
+        and done["total_targets"] == 8192
+        and done["optimizer_steps"] == 2,
+        "no independent post-release learner",
+    )
+    data = i["data"]
+    source = hashlib.sha256(encoded({k: data[k] for k in ("manifest", "panel", "shard")})).hexdigest()
+    expected_rows = [
+        dict(document=z["doc"], start=z["start"], length=128, input_sha=h)
+        for z, h in zip(data["documents"], i["input128_sha"], strict=True)
+    ]
+    require(
+        len(expected_rows) == 32
+        and len(set(i["input128_sha"])) == 32
+        and all(map(valid_sha, i["input128_sha"])),
+        "wrong input panel",
+    )
+    metrics = {}
+    for name, count in [("retained", 149855670), ("replicated", 2221786584)]:
+        p = load(r / (name + "-packet.json"))
+        b = p["binding"]
+        spec = p["model_spec"]
+        desc = hashlib.sha256(encoded(spec)).hexdigest()
+        prefix = b"FZBYT001" + struct.pack(">I", len(encoded(b))) + encoded(b)
+        require(
+            b == dict(encoder_sha=desc, source_sha=source, split="train", width=256, rows=expected_rows)
+            and spec["host"] == name
+            and spec["parameters"] == count
+            and spec["weights"] == i["host"]["checkpoint"]
+            and spec["native"] == i["host"]
+            and spec["chunk"] == i["chunk_sha"]
+            and spec["code"] == ref
+            and p["payload_bytes"] == 32 * 128 * 512 * 4
+            and p["bytes"] == len(prefix) + p["payload_bytes"] <= 9 << 20
+            and valid_sha(p["sha256"])
+            and valid_sha(p["payload_sha"]),
+            "wrong binding/size",
+        )
+        proof = load(r / (name + "-build.json"))
+        pre = load(r / (name + "-prefix.json"))
+        require(
+            proof["parameters"] == count
+            and proof["shape_check"] == p["shape_check"]
+            and p["prefix_elements"] == pre["elements"] == 4 * 63 * 512
+            and pre["violations"] == 0
+            and math.isfinite(pre["max_error"])
+            and pre["max_error"] == p["prefix_max_error"]
+            and p["host_gradients"] == 0
+            and p["extract_ns"] == p["encode_copy_ns"] + p["hash_publish_ns"]
+            and 0 < p["peak_allocated"] <= p["peak_reserved"],
+            "missing host proof",
+        )
+        if name == "replicated":
+            require(
+                p["shape_check"]["parameters_verified"] == count
+                and p["shape_check"]["distinct_storages"] == p["shape_check"]["tensors"] == 597,
+                "not the wide dense shape",
+            )
+        else:
+            require(p["shape_check"] is None, "original host not expected")
+        loadrec = load(cpu / (name + "-read.json"))
+        require(
+            loadrec["expected_sha"] == p["sha256"]
+            and loadrec["bytes"] == p["bytes"]
+            and loadrec["load_ns"] > 0
+            and loadrec["equal_update"],
+            "missing post-release verified load",
+        )
+        a = load(r / (name + "-coupled.json"))
+        z = load(cpu / (name + "-offline.json"))
+        c = a["checks"]
+        require(
+            c == z["checks"]
+            and c["input_sha"] == p["payload_sha"]
+            and c["before"] == i["policy_sha"]
+            and c["after"] != c["before"]
+            and a["activity"] == z["activity"]
+            and a["dispatches"] == z["dispatches"]
+            and len(c["per_document_events"]) == 32
+            and all(map(valid_sha, c["per_document_events"]))
+            and all(
+                valid_sha(c[k])
+                for k in (
+                    "byte_vectors",
+                    "joint_scores",
+                    "events",
+                    "dispatch",
+                    "nll",
+                    "objective",
+                    "before",
+                    "after",
+                    "optimizer",
+                )
+            )
+            and len(c["gradients"]) == 35
+            and all(valid_sha(v) or v is None for v in c["gradients"].values())
+            and 0 < c["gradient_elements"] <= 288987
+            and math.isfinite(c["grad_norm"])
+            and c["grad_norm"] > 0,
+            "nonidentical or missing update proof",
+        )
+        require(
+            a["coupled"]
+            and not z["coupled"]
+            and a["peak_reserved"] >= a["peak_allocated"] > 0 == z["peak_allocated"] == z["peak_reserved"]
+            and all(a[k] == z[k] for k in ("mode", "optimizer_steps", "targets", "nll", "objective"))
+            and a["mode"] == "fresh_sample"
+            and a["optimizer_steps"] == 1
+            and a["targets"] == 4096
+            and a["activity"]["opcodes"]["EMIT"] == 4096,
+            "partial step",
+        )
+        for arm in (a, z):
+            t = arm["times"]
+            require(
+                t["wall_to_update_ns"]
+                == sum(
+                    t[k] for k in ("forward_ns", "backward_ns", "gradient_attestation_ns", "clip_update_ns")
+                )
+                and arm["lifetime_ns"] >= t["setup_ns"] + t["wall_to_update_ns"]
+                and math.isclose(arm["targets_s"], 4096e9 / t["wall_to_update_ns"]),
+                "step clock",
+            )
+        if packets is not None:
+            with (packets / (name + ".f32")).open("rb") as f:
+                require(f.read(len(prefix)) == prefix, "wrong private file header")
+                raw = f.read(p["payload_bytes"] + 1)
+                require(
+                    len(raw) == p["payload_bytes"]
+                    and hashlib.sha256(raw).hexdigest() == p["payload_sha"]
+                    and hashlib.sha256(prefix + raw).hexdigest() == p["sha256"],
+                    "wrong private file contents",
+                )
+
+        def report(x):
+            return {
+                k: x[k]
+                for k in (
+                    "targets_s",
+                    "times",
+                    "peak_allocated",
+                    "peak_reserved",
+                    "lifetime_ns",
+                    "cpu_core_s",
+                    "rss_kib",
+                    "child_rss_kib",
+                )
+            }
+
+        metrics[name] = dict(
+            parameters=count,
+            feature_file_bytes=p["bytes"],
+            extract_s=p["extract_ns"] / 1e9,
+            encode_copy_s=p["encode_copy_ns"] / 1e9,
+            hash_publish_s=p["hash_publish_ns"] / 1e9,
+            load_s=loadrec["load_ns"] / 1e9,
+            build_s=p["build_ns"] / 1e9,
+            prefix_max_error=p["prefix_max_error"],
+            extract_peak_allocated=p["peak_allocated"],
+            extract_peak_reserved=p["peak_reserved"],
+            coupled=report(a),
+            offline=report(z),
+            gradient_elements=c["gradient_elements"],
+            unused=[k for k, v in c["gradients"].items() if v is None],
+            after=c["after"],
+            train_nll=z["nll"],
+            work=z["activity"],
+            logical_dispatches=z["dispatches"],
+            coupled_archive=a["archive"],
+            offline_archive=z["archive"],
+        )
+    return dict(
+        ref=ref,
+        attempts=aa,
+        card_s_upper=cost,
+        cumulative_x47_upper=prev + cost,
+        remaining_s=1800 - prev - cost,
+        scored_targets=16384,
+        independent_one_steps=4,
+        standalone_cpu_targets=8192,
+        host_updates=0,
+        metrics=metrics,
+        private_files_checked=packets is not None,
+        qualified=True,
+    )
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", type=Path, default=ROOT)
+    ap.add_argument("--packets", type=Path)
+    args = ap.parse_args()
+    print(json.dumps(audit(args.root, args.packets), indent=2, allow_nan=False))
