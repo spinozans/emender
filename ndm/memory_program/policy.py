@@ -221,6 +221,11 @@ class MemoryPolicy(nn.Module):
             args.append(choices[k])
         return Instruction(op, tuple(args)), lp
 
+    def choose_many(self, frames, hs, views, last, step, mode, forced, rng):
+        from .sampling import choose_many
+
+        return choose_many(self, frames, hs, views, last, step, mode, forced, rng)
+
     def merge(self, a, b, h):
         return a + b + self.fuse(torch.cat([a, b, h.expand(len(a), -1)], 1))
 

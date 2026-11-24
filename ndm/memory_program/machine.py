@@ -72,12 +72,14 @@ def predict_many(policy, sessions, hidden, base_logits, *, mode, replay, generat
         instructions = {}
         denied = {}
         routes = {}
-        for i, h, prev in zip(active, hs, last, strict=True):
+        if replay is not None and any(step >= len(replay[i]) for i in active):
+            raise ValueError("replay did not emit")
+        forced = None if replay is None else [replay[i][step] for i in active]
+        selected = policy.choose_many(
+            [frames[i] for i in active], hs, [views[i] for i in active], last, step, mode, forced, generator
+        )
+        for i, (inst, lp) in zip(active, selected, strict=True):
             f = frames[i]
-            if replay is not None and step >= len(replay[i]):
-                raise ValueError("replay did not emit")
-            forced = None if replay is None else replay[i][step]
-            inst, lp = policy.choose(f, h, views[i], prev, step, mode, forced, generator)
             scores[i].append(lp)
             instructions[i] = inst
             if inst.op == "LOOKUP":
