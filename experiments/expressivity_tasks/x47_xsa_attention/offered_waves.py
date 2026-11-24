@@ -105,7 +105,7 @@ class DescriptorOffers:
             )
 
 
-def serve_group(service, offered, prompts, clients, *, progress=lambda n: None):
+def serve_group(service, offered, prompts, clients, *, progress=lambda n: None, on_lookup=None):
     """Synchronous waves: no advance after a cancel, no unoffered binding, no prebuilt next group."""
     ix = [r["row"] for r in offered]
     require(
@@ -126,7 +126,7 @@ def serve_group(service, offered, prompts, clients, *, progress=lambda n: None):
     while active:
         ts = list(active)
         start = clock()
-        replies = service.step(ts, trace=True)
+        replies = service.step(ts, trace=True, on_lookup=on_lookup)
         ack = clock()
         ticks.append(dict(start=start, ack=ack, rows=[r["row"] for r in active.values()]))
         retire = []

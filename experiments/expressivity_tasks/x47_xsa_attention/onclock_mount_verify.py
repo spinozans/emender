@@ -45,7 +45,7 @@ def signature(w):
     return dict(
         tap=untimed(w["tap"]),
         cache=w["cache"],
-        work=w["work"],
+        work=untimed(w["work"]),
         routing=untimed(w["routing"]),
         planner=w["planner"],
         provider={k: untimed(v) for k, v in w["provider"].items()},
@@ -158,10 +158,68 @@ def latencies(x, waves):
     )
 
 
-def wave_work(w, j, full, image, idn, actors):
+def routing_counts(w, ids, full, plain):
+    d, work = Counter(w["routing"]), w["work"]
+    keys = sum(full[i]["program_keys"] for i in ids)
+    if plain:
+        require(
+            not d
+            and work["transfer_batches"] == 12
+            and work["transfer_bytes"] == 87 * 2048
+            and work["blocking_transfer_ns"] > 0
+            and w["planner"]["instructions"] == 87 + sum(full[i]["nonemit"] for i in ids),
+            "unexpected gate/direct path or incomplete unconditional predictions",
+        )
+        return dict(program_predictions=87, program_keys=keys), [None] * len(ids)
+    ent = sum(full[i]["enter"] for i in ids)
+    draws = [expected(i, full[i]["length"]) for i in ids]
+    prog_batches = sum(any(len(g) > t and g[t] for g in draws) for t in range(12))
+    direct_batches = sum(any(len(g) > t and not g[t] for g in draws) for t in range(12))
+    require(
+        d["predictions"] == 87
+        and d["enter"] == ent
+        and d["direct"] == 87 - ent
+        and d["transfer_batches"] == d["gate_batches"] == 12
+        and d["transfer_bytes"] == 87 * 2048
+        and d["blocking_transfer_ns"] > 0
+        and d["direct_batches"] == direct_batches
+        and d["program_batches"] == prog_batches
+        and d["selected"] == d["direct"]
+        and d["logical_probes"] == sum(full[i]["probes"] for i in ids)
+        and d["logical_probes"] >= d["submitted_keys"] >= d["hist_calls"] > 0
+        and d["program_keys"] == keys
+        and d["nonemit"] == sum(full[i]["nonemit"] for i in ids),
+        "different chosen conditional work",
+    )
+    return dict(enter=ent, direct=87 - ent, direct_probes=d["logical_probes"], program_keys=keys), draws
+
+
+def wave_work(w, j, full, image, idn, actors, *, deferred=False, plain=False):
     n, p, m, c, a = w["native"], w["position"], w["mount"], w["cache"], w["tap"]
     ids = list(range(8 * j, 8 * j + 8))
-    z = wire(m["wire"], False, idn)
+    born = p["pid"] is not None
+    ww = m["wire"]
+    if plain and ww["rpc"] == {"S": {}, "R": {}}:
+        require(
+            ww["rc"] == 0
+            and ww["peak_kib"] > 0
+            and ww["handshake"] == ww["bytes"] == 16
+            and (ww["binary"], ww["mount"]) == (idn["branch_exe_sha"], idn["mount"])
+            and a == {"sha": sha256(b"").hexdigest()}
+            and not any(c.values()),
+            "invalid idle archive transport",
+        )
+        z = dict(
+            s_frames=0,
+            s_literal_bytes=0,
+            r_frames=0,
+            r_rows=0,
+            wire_bytes=16,
+            rpc_s=0.0,
+            m20_peak_mib=ww["peak_kib"] / 1024,
+        )
+    else:
+        z = wire(ww, False, idn)
     require(
         n["documents"] == 16_119_767
         and n["starts_bytes"] == 128_958_136
@@ -174,18 +232,20 @@ def wave_work(w, j, full, image, idn, actors):
         and m["grants"] == 1
         and n["pid"] == m["wire"]["pid"]
         and set(c) == {"cached_before_clear", "rows", "batches"}
-        and 0 < c["cached_before_clear"] <= min(256, c["rows"])
+        and (0 < c["cached_before_clear"] <= min(256, c["rows"]) or (plain and not any(c.values())))
         and valid_sha(a["sha"])
         and {k: v for k, v in a.items() if k != "sha"} == m["wire"]["rpc"]["R"]
-        and a["items"] == c["rows"]
-        and a["frames"] == c["batches"]
+        and a.get("items", 0) == c["rows"]
+        and a.get("frames", 0) == c["batches"]
         and w["slots_zero"]
         and w["stale_cancels"] == 1
         and w["stale_readers"] == (OPS if j else [])
-        and p["rc"] == 0
         and p["fd_closed"]
-        and p["start_ns"] > 0
-        and p["peak_kib"] > 0,
+        and (
+            p["rc"] == 0 and p["start_ns"] > 0 and p["peak_kib"] > 0
+            if born
+            else deferred and all(p[k] is None for k in ("rc", "start_ns", "peak_kib", "birth"))
+        ),
         "unbound source, native transcript or teardown",
     )
     mem = w["after_release"]
@@ -193,11 +253,8 @@ def wave_work(w, j, full, image, idn, actors):
         0 < mem["VmRSS"] <= mem["VmHWM"] and mem["registered_fds"] == (5 if image else 0),
         "unexpected descriptor FD/RSS post-wave",
     )
-    work, h, d = w["work"], w["host"], Counter(w["routing"])
-    ent = sum(full[i]["enter"] for i in ids)
-    draws = [expected(i, full[i]["length"]) for i in ids]
-    prog_batches = sum(any(len(g) > t and g[t] for g in draws) for t in range(12))
-    direct_batches = sum(any(len(g) > t and not g[t] for g in draws) for t in range(12))
+    work, h = w["work"], w["host"]
+    counts, draws = routing_counts(w, ids, full, plain)
     require(
         h["released"] == work["closed_bindings"] == work["admissions"] == 8
         and h["prefill_tokens"] == work["prefill_tokens"] == 256
@@ -205,22 +262,11 @@ def wave_work(w, j, full, image, idn, actors):
         and sum(int(k) * v.get("real_replays", 0) for k, v in w["buckets"].items()) == 79
         and w["dispatch"].get("eager_width_miss", 0) == 0
         and w["dispatch"]["cover_replays"] == 36
-        and d["predictions"] == work["acknowledged"] == 87
-        and d["enter"] == ent
-        and d["direct"] == 87 - ent
-        and d["transfer_batches"] == d["gate_batches"] == work["batches"] == 12
-        and d["transfer_bytes"] == 87 * 2048
-        and d["blocking_transfer_ns"] > 0
-        and d["direct_batches"] == direct_batches
-        and d["program_batches"] == prog_batches
-        and d["selected"] == d["direct"]
-        and d["logical_probes"] == sum(full[i]["probes"] for i in ids)
-        and d["logical_probes"] >= d["submitted_keys"] >= d["hist_calls"] > 0
-        and d["program_keys"] == sum(full[i]["program_keys"] for i in ids)
-        and d["nonemit"] == sum(full[i]["nonemit"] for i in ids),
+        and work["acknowledged"] == 87
+        and work["batches"] == 12,
         "different logical or physical frontier work",
     )
-    native = [n["pid"], p["pid"]]
+    native = [n["pid"]] + ([p["pid"]] if born else [])
     priv = Counter()
     for i, q, g in zip(ids, w["private"], draws, strict=True):
         f = full[i]
@@ -228,8 +274,7 @@ def wave_work(w, j, full, image, idn, actors):
         calls = v["branch_rpcs"] + v["locate_rpcs"]
         require(
             q["row"] == i
-            and f["enter"] == sum(g)
-            and f["entry_sha"] == sha256(g).hexdigest()
+            and (plain or (f["enter"] == sum(g) and f["entry_sha"] == sha256(g).hexdigest()))
             and q["matched"]
             and q["scrub"]
             and q["observed_sha"] == f["observed_sha"]
@@ -264,16 +309,13 @@ def wave_work(w, j, full, image, idn, actors):
         native_bytes=priv["native_bytes"],
         observed_bytes=priv["observed_bytes"],
         unsynced_end=priv["unsynced_at_close"],
-        enter=ent,
-        direct=87 - ent,
-        direct_probes=d["logical_probes"],
-        program_keys=d["program_keys"],
+        **counts,
         lf_steps=p["work"].get("lf_steps", 0),
-        position_peak_mib=p["peak_kib"] / 1024,
+        position_peak_mib=p["peak_kib"] / 1024 if born else None,
         rss_mib=mem["VmRSS"] / 1024,
         full_attest_s=n["attest_ns"] / 1e9,
         launch_s=n["workspace_ns"] / 1e9,
-        position_open_s=p["start_ns"] / 1e9,
+        position_open_s=p["start_ns"] / 1e9 if born else None,
         sig=sha256(json.dumps(signature(w), sort_keys=True).encode()).hexdigest(),
     )
 

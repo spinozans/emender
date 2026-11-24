@@ -37,6 +37,7 @@ def main():
         "direct-arrivals": ("s14", 3552),
         "demand-tape": ("s17", 3552),
         "onclock-mount": ("s19", 2784),
+        "demand-position": ("s20", 2784),
     }
     for name in profiles:
         kinds.add_argument("--" + name, action="store_const", const=name, dest="profile")

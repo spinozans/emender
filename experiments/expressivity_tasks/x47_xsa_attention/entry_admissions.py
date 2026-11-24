@@ -21,6 +21,7 @@ class EntryAdmissions:
         session,
         check,
         active=None,
+        program_only=False,
     ):
         self.rows, self.trace = rows, trace
         self.remaining = set(admitted_rows)
@@ -28,6 +29,7 @@ class EntryAdmissions:
         self.tapes, self.closed = {}, {}
         self.peak = 0
         self.byte_limit, self.demand = byte_limit, demand
+        self.program_only = program_only
         self.encode, self.session, self.check = encode, session, check
 
     @contextmanager
@@ -43,10 +45,11 @@ class EntryAdmissions:
             byte_limit=self.byte_limit,
             demand=self.demand,
         )
-        q = None
+        q = s = None
         try:
             s = self.session(r, live)
-            q = EntryStream(s, byte_limit=self.byte_limit)
+            if not self.program_only:
+                q = EntryStream(s, byte_limit=self.byte_limit)
             require(
                 s.id == live.id and s.id not in self.trace.names.live,
                 "reused private nonce",
@@ -54,13 +57,16 @@ class EntryAdmissions:
             self.trace.names.live[s.id] = (s.document, s.start)
             self.active.add(live.id)
             self.tapes[i] = live
-            yield s, q
+            yield s, (live if self.program_only else q)
         finally:
             matched = live.data == self.trace.prompts[i] + self.trace.raw[i]
             observed = sha256(live.data).hexdigest()
             try:
                 if q is not None:
                     q.close()
+                elif s is not None:
+                    s.cells, s.recent, s.readers, s.advance = [None] * s.limits.cells, b"", (), None
+                    s.pending = True
             finally:
                 try:
                     live.close()
@@ -69,14 +75,15 @@ class EntryAdmissions:
                     self.tapes.pop(i, None)
                     self.trace.names.live.pop(live.id, None)
             scrub = (
-                q is not None
-                and q.closed
-                and not q._counts.rows
-                and not q._counts.tail
-                and not q.session.recent
-                and not any(q.session.cells)
-                and not q.session.readers
-                and q.session.advance is None
+                (
+                    self.program_only
+                    or (q is not None and q.closed and not q._counts.rows and not q._counts.tail)
+                )
+                and s is not None
+                and not s.recent
+                and not any(s.cells)
+                and not s.readers
+                and s.advance is None
                 and live.closed
                 and not live.data
                 and live.native is None

@@ -35,12 +35,18 @@ class ArchiveRecords:
         try:
             self.f = self.stack.enter_context(desc.text.open("rb", buffering=0))
             self.verify()
-            self.worker = PositionalWorker(desc, EXE)
-            self.stack.callback(self.worker.close)
+            self._prepare_position()
         except BaseException:
             self.stack.close()
             raise
         self.values = SpanValues(desc.name, desc.version, self.bounds, self.read, scope=scope, encode=encode)
+
+    def _prepare_position(self):
+        self.worker = PositionalWorker(self.desc, EXE)
+        self.stack.callback(self.worker.close)
+
+    def _positions(self, unresolved):
+        return self.worker.request(unresolved)
 
     def verify(self):
         stat = os.fstat(self.f.fileno())
@@ -66,7 +72,8 @@ class ArchiveRecords:
             # SpanValues' bound methods point back to this adapter. Do not make a cyclic
             # collection (or the lifetime of a tombstone) responsible for large CPU tables.
             self.values = self.branches = self.desc = None
-            self.worker.desc = None
+            if self.worker is not None:
+                self.worker.desc = None
 
     def bounds(self, d):
         starts = self.desc.starts
@@ -100,7 +107,7 @@ class ArchiveRecords:
                     self.stats["certified_overcap"] += 1
         active = [i for i in active if out[i] is None]
         if active:
-            spans, rec = self.worker.request([keys[i] for i in active])
+            spans, rec = self._positions([keys[i] for i in active])
             self.stats["worker_batches"] += 1
             self.stats["worker_keys"] += len(active)
             self.stats["validated_ns"] += rec["validated_ns"]

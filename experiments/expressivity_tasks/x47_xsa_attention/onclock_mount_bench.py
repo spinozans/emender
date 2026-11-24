@@ -48,7 +48,22 @@ def refuse(handles):
     return refused
 
 
-def wave(meter, offered, model, pool, rows, prompts, receipt, trace, old, progress):
+def wave(
+    meter,
+    offered,
+    model,
+    pool,
+    rows,
+    prompts,
+    receipt,
+    trace,
+    old,
+    progress,
+    *,
+    defer_position=False,
+    native_log_type=None,
+    program_only=False,
+):
     start = clock()
     require(all(r["offered"] <= start for r in offered), "mount before offer")
     host0 = pool.stats.copy()
@@ -63,11 +78,20 @@ def wave(meter, offered, model, pool, rows, prompts, receipt, trace, old, progre
     with meter.open(1) as (domain, desc):
         meter.pages.begin()
         with domain.borrow("P100", meter.man["mount"], scope="whole") as grant:
-            with ScopedRecords(desc, receipt, scope="whole", branches=grant, encode=encode) as records:
-                require(
-                    sha(Path(f"/proc/{records.pid}/exe")) == EXE_SHA,
-                    "changed running positional binary",
-                )
+            log = native_log_type(trace) if native_log_type is not None else None
+            with ScopedRecords(
+                desc,
+                receipt,
+                scope="whole",
+                branches=grant,
+                encode=encode,
+                defer_position=defer_position,
+                on_native=log.raw if log else None,
+            ) as records:
+                if log is None:  # S19 independently hashed its already-open native process too
+                    require(
+                        sha(Path(f"/proc/{records.pid}/exe")) == EXE_SHA, "changed running positional binary"
+                    )
                 handles = grant.reader(), *records.readers()
                 shared = tuple(measured(r, stat) for r in handles)
 
@@ -90,12 +114,18 @@ def wave(meter, offered, model, pool, rows, prompts, receipt, trace, old, progre
                     check=records.check,
                     session=session,
                     encode=encode,
+                    program_only=program_only,
                 )
-                readout = EntryReadout(model, grant, gate_seed=GATE_SEED, on_direct=trace.direct)
+                readout = (
+                    None
+                    if program_only
+                    else EntryReadout(model, grant, gate_seed=GATE_SEED, on_direct=trace.direct)
+                )
                 model.program.calls.clear()
                 with ByteService(
                     pool,
                     entry=readout,
+                    policy=model.program if program_only else None,
                     mode="sample",
                     seed=ROUTE_SEED,
                     limits=limits,
@@ -104,15 +134,22 @@ def wave(meter, offered, model, pool, rows, prompts, receipt, trace, old, progre
                     ready = clock()
                     rejected = refuse(old)
                     checked = clock()
-                    ticks, stale = serve_group(svc, offered, prompts, clients, progress=progress)
+                    ticks, stale = serve_group(
+                        svc,
+                        offered,
+                        prompts,
+                        clients,
+                        progress=progress,
+                        on_lookup=log.lookup if log and program_only else None,
+                    )
                 private = clients.finish()
                 require(
                     pool.empty and not any(t.count_nonzero().item() for t in pool.slots.values()),
                     "unscrubbed host arena",
                 )
-                pos_peak = high_water(records.pid)
+                pos_peak = high_water(records.pid) if records.pid is not None else None
             require(
-                records.closed and records.final["rc"] == 0,
+                records.closed and records.final["rc"] == (None if records.pid is None else 0),
                 "scoped positional worker still live",
             )
         tap = meter.pages.finish()
@@ -129,12 +166,13 @@ def wave(meter, offered, model, pool, rows, prompts, receipt, trace, old, progre
         ticks=ticks,
         stale_cancels=stale,
         work=dict(svc.work),
-        routing=dict(readout.work),
+        routing=dict(readout.work) if readout else {},
         planner=dict(model.program.calls),
         provider=dict(stat),
         private=private,
         peak_private=clients.peak,
         position=dict(**records.final, peak_kib=pos_peak),
+        **(dict(native_reads=log.finish(ticks)) if log else {}),
         cache=grant.final,
         tap=tap,
         native=meter.starts[-1],
@@ -146,10 +184,26 @@ def wave(meter, offered, model, pool, rows, prompts, receipt, trace, old, progre
     ), handles
 
 
-def trial(run, size, label, pool, model, rows, prompts, man, prior):
+def trial(
+    run,
+    size,
+    label,
+    pool,
+    model,
+    rows,
+    prompts,
+    man,
+    prior,
+    *,
+    run_wave=wave,
+    schedule=None,
+    trace_type=EntryTrace,
+    check_prefix=None,
+    summarize=signature,
+):
     name = f"{size}-{label}"
     require(gc.isenabled(), "GC must remain enabled")
-    trace = EntryTrace(rows, prompts)
+    trace = trace_type(rows, prompts)
     meter = DescriptorMeter(man)  # no I/O/verification or source until schedule/open below
     conf = load(HERE / "b1_mounts.json")["P100"]
     paths = {str(NVME / p["path"]) for p in conf["files"]} | {str(EXE), str(M20_EXE)}
@@ -172,12 +226,12 @@ def trial(run, size, label, pool, model, rows, prompts, man, prior):
         with DescriptorOffers() as queue:
             first = queue.take(0)
             schedule_start = clock()
-            with meter.schedule(label) as groups:
+            with meter.schedule(label if schedule is None else schedule) as groups:
                 schedule_ready = clock()
                 require(groups == [(i,) for i in range(4)], "changed grant schedule")
                 for (j,) in groups:
                     offered = first if j == 0 else queue.take(j)
-                    w, old = wave(
+                    w, old = run_wave(
                         meter,
                         offered,
                         model,
@@ -230,10 +284,10 @@ def trial(run, size, label, pool, model, rows, prompts, man, prior):
     )
     dump(run / f"{name}.json", rep)
     # Independent historical prefix hashes are read only after all predictions of this trial.
-    require(
-        full == prior_prefix(size),
-        "S17 generated bytes, decisions, evidence or work differ",
-    )
+    if check_prefix is None:
+        require(full == prior_prefix(size), "S17 generated bytes, decisions, evidence or work differ")
+    else:
+        check_prefix(full)
     print(
         name,
         "348 generated bytes,",
@@ -241,7 +295,7 @@ def trial(run, size, label, pool, model, rows, prompts, man, prior):
         "s from first offer",
         flush=True,
     )
-    return trace, [signature(w) for w in waves]
+    return trace, [summarize(w) for w in waves]
 
 
 def panel(run, size, net, model, rows, prompts, man, total, wide_oracle=None):
