@@ -27,7 +27,7 @@ def pct(ns, frac):
     return sorted(ns)[ceil((len(ns) - 1) * frac)] / 1e6
 
 
-def ledger(root):
+def ledger(root, expected=17280):
     attempts = []
     good = []
     for r in sorted(root.glob("attempt*/")):
@@ -70,7 +70,7 @@ def ledger(root):
         )
         ts = [o["progress"]["total_emitted"] for o in obs]
         require(
-            ts == sorted(ts) and min(ts) < max(ts) == 17280 and any(0 < t < 17280 for t in ts),
+            ts == sorted(ts) and min(ts) < max(ts) == expected and any(0 < t < expected for t in ts),
             "no advancing work",
         )
         require(
