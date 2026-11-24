@@ -14,6 +14,21 @@
 
 Important code: [`host_cache.py`](../ndm/memory_program/host_cache.py) (ownership/frontiers + C14 attention), [`recurrent_host.py`](../ndm/memory_program/recurrent_host.py) (native recurrent/three conv states), [`host_graph.py`](../ndm/memory_program/host_graph.py) (known-step graph), [`resident_host.py`](../ndm/memory_program/resident_host.py) (finite buckets/lifecycle), [`packed.py`](../ndm/memory_program/packed.py) and [`triton_operands.py`](../ndm/memory_program/triton_operands.py) (dynamic controller), [`serving.py`](../ndm/memory_program/serving.py) (ready-session experiment). The [actual retained-host service driver](../experiments/expressivity_tasks/x47_xsa_attention/wide_host_bench.py) also has a bare no-index bypass and pairs every trajectory with a reference.
 
+## Changing membership in a trusted process
+
+[`ByteService`](../ndm/memory_program/byte_service.py) binds the host admission, raw prompt, controller state, live native descriptor, output limit and (for sampled programs) the action-independent RNG to a single opaque `Ticket`. It has no network listener. [S12](../experiments/expressivity_tasks/x47_xsa_attention/RESULT_ARRIVAL_SERVICE.md) checked 128 admissions under independently clocked offers (including 16 early cancellations), all returned prefixes exact vs the closed oracle. Its sampled offer-to-first-byte p95 was over 2 seconds on that short offered workload, despite a 37–38 ms median interresponse interval. Open the immutable domain and arena **outside** the service so they outlive all their clients:
+
+```python
+# Owner thread; fixed eval-mode CPU policy, eval-mode GPU host, verified TRAIN prompt in this example.
+with torch.no_grad(), ByteService(arena, policy=policy, mode='sample', seed=7530,
+                                  limits=domain.limits, features=lambda h: h[:, :256].contiguous()) as svc:
+    t = svc.admit(prompt, lambda: domain.binding(document_row), limit=12, row_id=stream_seed_id)
+    reply = svc.step([t])[0]  # synchronous return: this actual byte is already observed
+    svc.release([t])          # cancel early or release after the limit
+```
+
+Each call to the zero-argument factory must return a **new context manager** for `(fresh_session, private_attachment)` whose exit closes that binding; never supply another user's or already advanced session. [`ServingDomain`](../experiments/expressivity_tasks/x47_xsa_attention/arrival_domain.py) shows the checked local whole-P100 case, not an arbitrary index/ACL adapter. Pass `direct=callable` **instead of** `policy` to bypass the workbench: the callable receives these clients' attachments and bound base log-probabilities. The outer intake owner may service `svc.ready` or a subset; use `svc.available` to bound queues outside the engine. `CapacityError` doesn't open a descriptor. Delivery exceptions poison the owner: don't retry the same tick, reuse uncertain native state, or assume network exactly-once delivery. `trace=True` returns private per-client execution data; don't log or share it by default.
+
 ## Size the whole service
 
 For the measured 150M GDN2, each slot needs `4 * [27 * (2*128*256 + (256+256+512)*4) + 640 + 256]` = **7,523,840 bytes** for FP32 recurrence, q/k/v conv, last hidden and base. At capacity 16 plus 16 neutral scrub slots: **229.61 MiB**; width-1/16 private graph pools add **24 MiB reserved**. These aren't total allocations. S6 post-release allocator figures including the loaded host were 819.59 MiB allocated, 1,364 MiB reserved, stable across its last 36 churn waves. Host RSS and mmap/native workers are additional. S7 wide shape multiplied head-state size by four, not by parameter-count ratio; its arena alone was ~918 MiB. Weights need separate charging (8.28 GiB wide). Do not extrapolate from one shape by multiplying tokens/s by parameter count.
