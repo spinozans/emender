@@ -1,0 +1,377 @@
+{
+  "ref": "85dc7b9cf49eefa48976ceedc0acd2eb371baad0",
+  "attempts": [
+    {
+      "attempt": "attempt1",
+      "pid": 1371157,
+      "start": "556729653",
+      "gpu": "0",
+      "upper": 70,
+      "rc": 0
+    }
+  ],
+  "card_s_upper": 70,
+  "cumulative_x47_upper": 912,
+  "remaining_s": 888,
+  "total_gradient_targets": 9216,
+  "optimizer_steps": 0,
+  "proof": {
+    "4": {
+      "checked_elements": {
+        "host": 149855670,
+        "policy": 288987
+      },
+      "numeric": {
+        "byte_logp": {
+          "count": 131072,
+          "max_abs": 0.0
+        },
+        "joint_logp": {
+          "count": 512,
+          "max_abs": 0.0
+        },
+        "objective": {
+          "count": 1,
+          "max_abs": 0.0
+        },
+        "nll": {
+          "count": 1,
+          "max_abs": 0.0
+        }
+      },
+      "max_gradient_error": 3.725290298461914e-09,
+      "unused": []
+    },
+    "32": {
+      "checked_elements": {
+        "host": 149855670,
+        "policy": 288987
+      },
+      "numeric": {
+        "byte_logp": {
+          "count": 1048576,
+          "max_abs": 0.0
+        },
+        "joint_logp": {
+          "count": 4096,
+          "max_abs": 0.0
+        },
+        "objective": {
+          "count": 1,
+          "max_abs": 0.0
+        },
+        "nll": {
+          "count": 1,
+          "max_abs": 0.0
+        }
+      },
+      "max_gradient_error": 2.0954757928848267e-09,
+      "unused": []
+    }
+  },
+  "metrics": {
+    "b4-direct": {
+      "activity": {
+        "opcodes": {
+          "SLICE": 485,
+          "LOOKUP": 358,
+          "EMIT": 512,
+          "CONCAT": 64,
+          "PROJECT": 71,
+          "RELATE": 72,
+          "SAVE": 71,
+          "RECALL": 89,
+          "FOCUS": 62,
+          "JOIN": 68
+        },
+        "usage": {
+          "logical_keys": 364,
+          "emit lineage: old_recall": 30,
+          "value address: slice_span -> tape/following": 18,
+          "emit lineage: span_value": 19,
+          "value address: slice_span -> tape/contents": 11,
+          "emit lineage: JOIN": 16,
+          "emit lineage: RELATE": 12,
+          "value address: following_span -> tape/contents": 1
+        },
+        "distinct_opcode_sequences": 187,
+        "nonempty_prior_byte_recalls": 82
+      },
+      "dispatches": 335,
+      "nll": 1.8259168863296509,
+      "objective": 188.28587341308594,
+      "targets_s": 63.08028805186269,
+      "times": {
+        "setup_including_purge_ns": 1062811861,
+        "purge_ns": 208547628,
+        "host_first_pass_ns": 753350638,
+        "forward_ns": 5074036498,
+        "backward_ns": 3042603673,
+        "gradient_wall_ns": 8116640171,
+        "snapshot_ns": 430283925
+      },
+      "core_s": 17.557606,
+      "rss_kib": 2047728,
+      "children_rss_kib": 648136,
+      "memory": {
+        "initial": 599436288,
+        "after_host_forward": 1542198784,
+        "post_rollout": 1542198784,
+        "peak_allocated": 1558111744,
+        "peak_reserved": 1679818752,
+        "post_backward": 1216960512
+      },
+      "gradients": {
+        "host": {
+          "used_elements": 149855670,
+          "nonzero_elements": 149713870,
+          "tensors": 597,
+          "nonzero_tensors": 597
+        },
+        "policy": {
+          "used_elements": 288987,
+          "nonzero_elements": 272563,
+          "tensors": 35,
+          "nonzero_tensors": 35
+        }
+      },
+      "saves_at_rollout": {
+        "tape_references": 1680,
+        "tape_logical_bytes": 955025112
+      },
+      "saves_total": {
+        "tape_references": 1680,
+        "tape_logical_bytes": 955025112
+      }
+    },
+    "b4-remat": {
+      "activity": {
+        "opcodes": {
+          "SLICE": 485,
+          "LOOKUP": 358,
+          "EMIT": 512,
+          "CONCAT": 64,
+          "PROJECT": 71,
+          "RELATE": 72,
+          "SAVE": 71,
+          "RECALL": 89,
+          "FOCUS": 62,
+          "JOIN": 68
+        },
+        "usage": {
+          "logical_keys": 364,
+          "emit lineage: old_recall": 30,
+          "value address: slice_span -> tape/following": 18,
+          "emit lineage: span_value": 19,
+          "value address: slice_span -> tape/contents": 11,
+          "emit lineage: JOIN": 16,
+          "emit lineage: RELATE": 12,
+          "value address: following_span -> tape/contents": 1
+        },
+        "distinct_opcode_sequences": 187,
+        "nonempty_prior_byte_recalls": 82
+      },
+      "dispatches": 335,
+      "nll": 1.8259168863296509,
+      "objective": 188.28587341308594,
+      "targets_s": 111.7841010814441,
+      "times": {
+        "setup_including_purge_ns": 1389152737,
+        "purge_ns": 282914945,
+        "host_first_pass_ns": 107498464,
+        "forward_ns": 2736043514,
+        "backward_ns": 1844214278,
+        "gradient_wall_ns": 4580257792,
+        "snapshot_ns": 415025204
+      },
+      "core_s": 15.643369999999997,
+      "rss_kib": 2588744,
+      "children_rss_kib": 648108,
+      "memory": {
+        "initial": 617524224,
+        "after_host_forward": 617524224,
+        "post_rollout": 617524224,
+        "peak_allocated": 1560208896,
+        "peak_reserved": 1639972864,
+        "post_backward": 1216960512
+      },
+      "gradients": {
+        "host": {
+          "used_elements": 149855670,
+          "nonzero_elements": 149713870,
+          "tensors": 597,
+          "nonzero_tensors": 597
+        },
+        "policy": {
+          "used_elements": 288987,
+          "nonzero_elements": 272563,
+          "tensors": 35,
+          "nonzero_tensors": 35
+        }
+      },
+      "saves_at_rollout": {},
+      "saves_total": {
+        "tape_references": 1680,
+        "tape_logical_bytes": 955025112
+      }
+    },
+    "b32-direct": {
+      "activity": {
+        "opcodes": {
+          "SLICE": 3914,
+          "LOOKUP": 2836,
+          "EMIT": 4096,
+          "FOCUS": 503,
+          "RELATE": 541,
+          "CONCAT": 492,
+          "SAVE": 489,
+          "PROJECT": 521,
+          "RECALL": 627,
+          "JOIN": 499
+        },
+        "usage": {
+          "logical_keys": 2854,
+          "value address: slice_span -> tape/following": 121,
+          "emit lineage: span_value": 126,
+          "emit lineage: RELATE": 136,
+          "emit lineage: JOIN": 121,
+          "emit lineage: old_recall": 209,
+          "value address: slice_span -> tape/contents": 126,
+          "value address: following_span -> tape/contents": 1
+        },
+        "distinct_opcode_sequences": 982,
+        "nonempty_prior_byte_recalls": 595
+      },
+      "dispatches": 2165,
+      "nll": 1.9114511013031006,
+      "objective": 119.41792297363281,
+      "targets_s": 301.763180819419,
+      "times": {
+        "setup_including_purge_ns": 1127501813,
+        "purge_ns": 279628550,
+        "host_first_pass_ns": 1104332280,
+        "forward_ns": 8977637252,
+        "backward_ns": 4595920625,
+        "gradient_wall_ns": 13573557877,
+        "snapshot_ns": 381788726
+      },
+      "core_s": 42.16948300000002,
+      "rss_kib": 3641004,
+      "children_rss_kib": 930112,
+      "memory": {
+        "initial": 617524224,
+        "after_host_forward": 8083078144,
+        "post_rollout": 8083078144,
+        "peak_allocated": 8097811456,
+        "peak_reserved": 8235515904,
+        "post_backward": 1216960512
+      },
+      "gradients": {
+        "host": {
+          "used_elements": 149855670,
+          "nonzero_elements": 149760107,
+          "tensors": 597,
+          "nonzero_tensors": 597
+        },
+        "policy": {
+          "used_elements": 288987,
+          "nonzero_elements": 288307,
+          "tensors": 35,
+          "nonzero_tensors": 35
+        }
+      },
+      "saves_at_rollout": {
+        "tape_references": 13440,
+        "tape_logical_bytes": 7640200896
+      },
+      "saves_total": {
+        "tape_references": 13440,
+        "tape_logical_bytes": 7640200896
+      }
+    },
+    "b32-remat": {
+      "activity": {
+        "opcodes": {
+          "SLICE": 3914,
+          "LOOKUP": 2836,
+          "EMIT": 4096,
+          "FOCUS": 503,
+          "RELATE": 541,
+          "CONCAT": 492,
+          "SAVE": 489,
+          "PROJECT": 521,
+          "RECALL": 627,
+          "JOIN": 499
+        },
+        "usage": {
+          "logical_keys": 2854,
+          "value address: slice_span -> tape/following": 121,
+          "emit lineage: span_value": 126,
+          "emit lineage: RELATE": 136,
+          "emit lineage: JOIN": 121,
+          "emit lineage: old_recall": 209,
+          "value address: slice_span -> tape/contents": 126,
+          "value address: following_span -> tape/contents": 1
+        },
+        "distinct_opcode_sequences": 982,
+        "nonempty_prior_byte_recalls": 595
+      },
+      "dispatches": 2165,
+      "nll": 1.9114511013031006,
+      "objective": 119.41792297363281,
+      "targets_s": 186.91570712388642,
+      "times": {
+        "setup_including_purge_ns": 599583137,
+        "purge_ns": 232899953,
+        "host_first_pass_ns": 703958537,
+        "forward_ns": 16531015738,
+        "backward_ns": 5382605450,
+        "gradient_wall_ns": 21913621188,
+        "snapshot_ns": 374324616
+      },
+      "core_s": 45.635660999999985,
+      "rss_kib": 3014224,
+      "children_rss_kib": 825240,
+      "memory": {
+        "initial": 617524224,
+        "after_host_forward": 617524224,
+        "post_rollout": 617524224,
+        "peak_allocated": 2156632576,
+        "peak_reserved": 2212495360,
+        "post_backward": 1216960512
+      },
+      "gradients": {
+        "host": {
+          "used_elements": 149855670,
+          "nonzero_elements": 149760107,
+          "tensors": 597,
+          "nonzero_tensors": 597
+        },
+        "policy": {
+          "used_elements": 288987,
+          "nonzero_elements": 288307,
+          "tensors": 35,
+          "nonzero_tensors": 35
+        }
+      },
+      "saves_at_rollout": {},
+      "saves_total": {
+        "tape_references": 13440,
+        "tape_logical_bytes": 7640200896
+      }
+    }
+  },
+  "remat_over_direct": {
+    "4": {
+      "post_rollout_allocated": 0.40041804623806526,
+      "gradient_wall": 0.564304650138962,
+      "peak_allocated": 1.0013459573795498
+    },
+    "32": {
+      "post_rollout_allocated": 0.0763971612050272,
+      "gradient_wall": 1.6144345783600331,
+      "peak_allocated": 0.26632289325556757
+    }
+  },
+  "promote_memory_relief": false
+}
