@@ -27,7 +27,7 @@ def pct(ns, frac):
     return sorted(ns)[ceil((len(ns) - 1) * frac)] / 1e6
 
 
-def ledger(root, expected=17280):
+def ledger(root, expected=17280, *, work_key="total_emitted", actor_key="server_pid"):
     attempts = []
     good = []
     for r in sorted(root.glob("attempt*/")):
@@ -62,19 +62,19 @@ def ledger(root, expected=17280):
         end = load(r / "progress.json")
         require(
             all(
-                (o["owner"], o["ppid"], o["starttime"], o["progress"]["server_pid"])
-                == (pid, 1, st, idn["server_pid"])
+                (o["owner"], o["ppid"], o["starttime"], o["progress"][actor_key])
+                == (pid, 1, st, idn[actor_key])
                 for o in obs
             ),
             "wrong live witness",
         )
-        ts = [o["progress"]["total_emitted"] for o in obs]
+        ts = [o["progress"][work_key] for o in obs]
         require(
             ts == sorted(ts) and min(ts) < max(ts) == expected and any(0 < t < expected for t in ts),
             "no advancing work",
         )
         require(
-            idn["server_pid"] != pid
+            idn[actor_key] != pid
             and all(idn["owner"][k] == a[k] for k in a if k != "heartbeat")
             and max(o["heartbeat"] for o in obs) > int(a["heartbeat"]),
             "wrong server",
