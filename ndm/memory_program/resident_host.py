@@ -21,10 +21,48 @@ def validate_buckets(capacity, widths, private_budget):
     return tuple(sorted(widths))
 
 
+def bounded_covers(capacity, widths, max_parts=6):
+    """Exact sums only. BFS in descending-width order gives shortest, then lexicographically largest.
+
+    At most four widths and six launches; storage is bounded by reachable sums, not capacity.
+    A missing key means fallback, never padding with an idle slot.
+    """
+    sizes = validate_buckets(capacity, widths, 1)[::-1]
+    if type(max_parts) is not int or not 1 <= max_parts <= 6:
+        raise ValueError("invalid graph launch limit")
+    plans = {0: ()}
+    wave = [0]
+    for _ in range(max_parts):
+        fresh = []
+        for used in wave:
+            for width in sizes:
+                n = used + width
+                if n <= capacity and n not in plans:
+                    plans[n] = (*plans[used], width)
+                    fresh.append(n)
+        wave = fresh
+    del plans[0]
+    return plans
+
+
+def execute_cover(plan, buckets, arena, slots, old, ids):
+    # No reordering, overlap or guessed IDs. Each graph returns owned (not borrowed) outputs.
+    if sum(plan) != len(slots) or len(old) != len(slots) or ids.shape != (len(slots), 1):
+        raise ValueError("graph cover does not exactly match real step batch")
+    pos = 0
+    parts = []
+    for n in plan:
+        piece = slice(pos, pos + n)
+        pos += n
+        parts.append(buckets[n].encode(arena, slots[piece], old[piece], ids[piece], False))
+    return tuple(torch.cat(column, dim=0) for column in zip(*parts, strict=True))
+
+
 class _Buckets(RecurrentHost):
     def __init__(self, net, widths, *, chunk_prefill=False, segmented_prefill=False):
         super().__init__(net, chunk_prefill=chunk_prefill, segmented_prefill=segmented_prefill)
         self.buckets = {b: StepGraph(net) for b in widths}
+        self.cover_steps = False
         self.ready = False
         self.work = Counter()
 
@@ -49,6 +87,7 @@ class _Buckets(RecurrentHost):
             self.buckets.clear()
             self.prep_stream = None
             raise
+        self.plans = bounded_covers(a.capacity, tuple(self.buckets))
         self.ready = True
 
     def _binding(self, slots):
@@ -58,6 +97,11 @@ class _Buckets(RecurrentHost):
 
     def encode(self, arena, slots, old, ids, prompt):
         self._binding(arena)
+        if not prompt and len(slots) not in self.buckets and self.cover_steps and len(slots) in self.plans:
+            plan = self.plans[len(slots)]
+            self.work["covered_steps"] += 1
+            self.work["cover_replays"] += len(plan)
+            return execute_cover(plan, self.buckets, arena, slots, old, ids)
         if prompt or len(slots) not in self.buckets:
             self.work["prefill" if prompt else "eager_width_miss"] += 1
             return super().encode(arena, slots, old, ids, prompt)
@@ -102,6 +146,12 @@ class ResidentArena(PreparedArena):
         backend = _Buckets(net, widths, chunk_prefill=chunk_prefill, segmented_prefill=segmented_prefill)
         super().__init__(backend, capacity, context, byte_budget, reserve=max(widths))
         backend.build(self, private_budget)
+
+    def set_cover(self, enabled):
+        self.backend._binding(self.slots)
+        if not self.empty or type(enabled) is not bool:
+            raise ValueError("change graph dispatch only on an empty prepared store")
+        self.backend.cover_steps = enabled
 
     def close(self):
         if not self.empty:

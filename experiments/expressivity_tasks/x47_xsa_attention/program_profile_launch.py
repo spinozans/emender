@@ -27,6 +27,7 @@ def main():
         "vjp": ("t1", 9216),
         "long-prefill": ("s9", 1632),
         "segments": ("s10", 1632),
+        "width-cover": ("s11", 5280),
     }
     for name in profiles:
         kinds.add_argument("--" + name, action="store_const", const=name, dest="profile")
