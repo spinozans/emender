@@ -67,6 +67,29 @@ def clock_metrics(x, oracle, prod):
         and d["logical_probes"] >= d["submitted_keys"] >= d["hist_calls"] > 0,
         "changed causal workload",
     )
+    return dict(
+        **z,
+        **offer_metrics(x),
+        logical_probes=d["logical_probes"],
+        submitted_keys=d["submitted_keys"],
+        hist_calls=d["hist_calls"],
+        transfer_bytes=d["transfer_bytes"],
+        blocking_transfer_s=d["blocking_transfer_ns"] / 1e9,
+        measured_core_s=x["measured_main_core_s"] + x["measured_native_core_s"],
+        lifecycle_core_s=x["lifecycle_main_core_s"] + x["lifecycle_children_core_s"],
+        server_hwm_mib=x["server_hwm_kib"] / 1024,
+        peak_gpu_mib=x["peak_allocated"] / 2**20,
+    )
+
+
+def offer_metrics(x):
+    rows, ticks = x["requests"], x["ticks"]
+    closed = x["offer"] == "closed"
+    n = 384 if closed else 348
+    require(
+        [r["row"] for r in rows] == list(range(32)) and x["offer"] in ("closed", "burst", "spaced"),
+        "wrong rows/offer",
+    )
     queue = []
     jitter = []
     first = []
@@ -123,7 +146,6 @@ def clock_metrics(x, oracle, prod):
         return {name: pct(v, q) for name, q in [("p50", 0.50), ("p95", 0.95), ("max", 1)]}
 
     return dict(
-        **z,
         bytes=n,
         bytes_s=n * 1e9 / x["wall_ns"],
         wall_s=x["wall_ns"] / 1e9,
@@ -139,15 +161,6 @@ def clock_metrics(x, oracle, prod):
         first_ms=ms(first),
         interresponse_ms=ms(inter),
         sojourn_ms=ms(last),
-        logical_probes=d["logical_probes"],
-        submitted_keys=d["submitted_keys"],
-        hist_calls=d["hist_calls"],
-        transfer_bytes=d["transfer_bytes"],
-        blocking_transfer_s=d["blocking_transfer_ns"] / 1e9,
-        measured_core_s=x["measured_main_core_s"] + x["measured_native_core_s"],
-        lifecycle_core_s=x["lifecycle_main_core_s"] + x["lifecycle_children_core_s"],
-        server_hwm_mib=x["server_hwm_kib"] / 1024,
-        peak_gpu_mib=x["peak_allocated"] / 2**20,
     )
 
 

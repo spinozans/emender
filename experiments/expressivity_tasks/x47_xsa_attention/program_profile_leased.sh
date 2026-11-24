@@ -24,6 +24,7 @@ extra=(); kind=${2:-p1}; case "$kind" in
   t4) cap=160; gate=99; module=stream_packet_bench; export PYTORCH_ALLOC_CONF=expandable_segments:True PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True;;
   t6) cap=115; gate=103; module=segment_packet_bench; export PYTORCH_ALLOC_CONF=expandable_segments:True PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True;;
   s14) cap=115; gate=129; module=direct_arrival_bench; export PYTORCH_ALLOC_CONF=expandable_segments:True PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True;;
+  s17) cap=130; gate=170; module=demand_tape_bench; export PYTORCH_ALLOC_CONF=expandable_segments:True PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True;;
   *) exit 2;;
 esac
 root=output/memory-program-$kind; dir=$root/attempt${1:?attempt required}; D=experiments/expressivity_tasks/x47_xsa_attention
@@ -37,11 +38,11 @@ tail -n 1 "$root/qualification.txt" | grep -Eq "^=+ ${gate} passed in [0-9.]+s =
 used=0
 for old in "$root"/attempt*/initial; do [[ -f $old ]] || continue; parent=${old%/initial}; [[ -f $parent/released ]]; if [[ $kind != p1 ]] && grep -qx 'rc=0' "$parent/released"; then echo "$kind already completed"; exit 1; fi; created=$(awk -F= '$1=="created"{print $2}' "$old"); released=$(awk -F= '$1=="released_epoch"{print $2}' "$parent/released"); [[ $released -ge $created ]]; used=$((used+released-created+1)); done
 limit=$((cap-used-12)); [[ $limit -gt 15 ]]
-if [[ $kind == s14 ]]; then
+if [[ $kind == s14 || $kind == s17 ]]; then
   [[ $1 == 1 && $used == 0 ]]
-  CUDA_VISIBLE_DEVICES='' OMP_NUM_THREADS=4 /home/erikg/emender/.venv/bin/python -m experiments.expressivity_tasks.x47_xsa_attention.direct_service_head check "$root"
+  CUDA_VISIBLE_DEVICES='' OMP_NUM_THREADS=4 /home/erikg/emender/.venv/bin/python -m experiments.expressivity_tasks.x47_xsa_attention.direct_service_head check output/memory-program-s14
 fi
-if [[ $kind =~ ^(t1|t2|t3|t4|t6|s9|s10|s11|s12|s13|s14)$ ]]; then [[ $(($(date +%s)+limit+12)) -le 1795531800 ]]; fi
+if [[ $kind =~ ^(t1|t2|t3|t4|t6|s9|s10|s11|s12|s13|s14|s17)$ ]]; then [[ $(($(date +%s)+limit+12)) -le 1795531800 ]]; fi
 export OMP_NUM_THREADS=4 GPU_LEASE_VISIBLE=0,1 GPU_LEASE_HB_INTERVAL=2 PYTHONUNBUFFERED=1 CUDA_DEVICE_ORDER=PCI_BUS_ID
 lease=$(scripts/gpu_lease.sh acquire 1 --no-wait); eval "$lease"; file=${GPU_LEASE_DIR:-.wg/gpu_leases}/$GPU_LEASE_HELD
 finish(){ rc=$?; set +e; cp "$file" "$dir/last"; gpu_lease_release; if grep -qx "pid=$$" "$file" 2>/dev/null; then rc=1; fi; printf 'released_epoch=%s\nrc=%s\n' "$(date +%s)" "$rc" > "$dir/released.tmp"; mv "$dir/released.tmp" "$dir/released"; exit "$rc"; }; trap finish EXIT

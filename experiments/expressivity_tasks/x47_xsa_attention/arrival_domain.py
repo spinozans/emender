@@ -11,7 +11,7 @@ from .memory_program_mounts import ArchiveRecords, LiveRecords
 
 
 class ServingDomain:
-    def __init__(self, manifest, model, limits, *, bank_type=MaterializedBranches):
+    def __init__(self, manifest, model, limits, *, bank_type=MaterializedBranches, pages_factory=Pages):
         self.stack = ExitStack()
         self.closed = False
         self.limits = limits
@@ -23,7 +23,7 @@ class ServingDomain:
         self.live_work = Counter()
         self.encode = lambda xs: mean_byte_values(xs, model.embed.weight)
         try:
-            self.pages = Pages()
+            self.pages = pages_factory()
             self.stack.callback(self.pages.close)
             if (self.pages.exe_sha, self.pages.desc.version) != (manifest["exe_sha"], manifest["mount"]):
                 raise ValueError("changed authoritatively bound P100 mount")
@@ -40,6 +40,16 @@ class ServingDomain:
             self.stack.close()
             raise
 
+    def _session(self, row, live):
+        return Session(
+            self.shared + tuple(measured(r, self.provider) for r in live.readers()),
+            self.limits,
+            live.advance,
+            document=row["doc"],
+            start=row["start"],
+            session_id=live.id,
+        )
+
     @contextmanager
     def binding(self, row):
         if self.closed:
@@ -51,15 +61,7 @@ class ServingDomain:
         self.active.add(pid)
         self.peak = max(self.peak, len(self.active))
         try:
-            s = Session(
-                self.shared + tuple(measured(r, self.provider) for r in live.readers()),
-                self.limits,
-                live.advance,
-                document=row["doc"],
-                start=row["start"],
-                session_id=live.id,
-            )
-            yield s, live
+            yield self._session(row, live), live
         finally:
             try:
                 live.close()

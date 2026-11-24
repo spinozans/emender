@@ -9,9 +9,7 @@ from dataclasses import asdict
 from hashlib import sha256
 import os
 from pathlib import Path
-from queue import Empty
 import resource
-from threading import Event, Thread
 from time import perf_counter_ns as clock
 
 import torch
@@ -20,7 +18,8 @@ from ndm.memory_program.direct_service import DirectReadout, DirectStream
 from ndm.memory_program.m20 import MaterializedBranches, TerminalBranches
 from ndm.memory_program.resident_host import ResidentArena
 from ndm.memory_program.runtime import Limits
-from .arrival_service_bench import Mailbox, children_cpu, target
+from .arrival_service_bench import children_cpu, target
+from .offer_clock import serve_offers
 from .direct_arrival_check import Transcript, compare
 from .direct_control_bench import bind
 from .direct_service_head import load_head
@@ -57,16 +56,7 @@ def case(run, size, offer, provider, pool, head, rows, prompts, man, prior):
 
     progress("setup")
     transcript = Transcript(rows)
-    requests = [dict(row=i, acks=[]) for i in range(32)]
-    active = {}
-    ticks = []
-    q = Mailbox(32)
-    stop = Event()
-    faults = []
     limits = Limits()
-    peak_active = 0
-    checked_cancels = 0
-    next_closed = 0
     host0 = pool.stats.copy()
     graphs0 = {w: g.work.copy() for w, g in pool.backend.buckets.items()}
     dispatch0 = pool.backend.work.copy()
@@ -109,132 +99,51 @@ def case(run, size, offer, provider, pool, head, rows, prompts, man, prior):
         ) as service:
             ids = [p.proc.pid]
             cpu0, nat0, _ = process_usage(ids)
-            origin = clock()
 
-            def now():
-                return clock() - origin
+            def delivered(i, r):
+                require(r.decision is None, "unexpected program trace on direct")
+                transcript.commit(i, r.byte)
 
-            def produce():
-                try:
-                    for i in range(32):
-                        sched = (i // 4 * 60 if offer == "spaced" else i // 16 * 50) * 1_000_000
-                        if stop.wait(max(0, (sched - now()) / 1e9)):
-                            return
-                        q.put_nowait((i, sched, now()))
-                except BaseException as exc:
-                    faults.append(exc)
+            def advancing(n):
+                nonlocal sent
+                sent = n
+                progress("serving")
 
-            def admit(i, sched, offered):
-                opening = now()
-                t = service.admit(prompts[i], lambda: binding(i), limit=12, row_id=i)
-                active[t] = i
-                requests[i].update(scheduled=sched, offered=offered, opening=opening, admitted=now())
-
-            producer = None if closed else Thread(target=produce, name="direct-request-offers")
-            if producer is not None:
-                producer.start()
-            try:
-                while sent < expected:
-                    if closed:
-                        if not active:
-                            require(next_closed in (0, 16), "closed oracle did not finish")
-                            for i in range(next_closed, next_closed + 16):
-                                admit(i, 0, now())
-                            next_closed += 16
-                    else:
-                        while service.available:
-                            try:
-                                offered = q.get_nowait() if active else q.get(timeout=1)
-                            except Empty:
-                                if faults or (not active and not producer.is_alive()):
-                                    raise RuntimeError("lost offered descriptors") from (
-                                        faults[0] if faults else None
-                                    )
-                                break
-                            admit(*offered)
-                    if not active:
-                        continue
-                    ts = list(active)
-                    start = now()
-                    replies = service.step(ts)
-                    ack = now()
-                    peak_active = max(peak_active, len(ts))
-                    ticks.append(dict(start=start, ack=ack, rows=[active[t] for t in ts]))
-                    retire = []
-                    for t, r in zip(ts, replies, strict=True):
-                        i = active[t]
-                        x = requests[i]
-                        require(
-                            r.ticket is t and r.visible_before == 32 + len(x["acks"]) and r.decision is None,
-                            "wrong committed frontier",
-                        )
-                        transcript.commit(i, r.byte)
-                        x["acks"].append(ack)
-                        sent += 1
-                        if len(x["acks"]) == (12 if closed else target(i)):
-                            retire.append(t)
-                    if retire:
-                        service.release(retire)
-                        tm = now()
-                        for t in retire:
-                            i = active.pop(t)
-                            cancel = not closed and target(i) == 3
-                            requests[i].update(status="canceled" if cancel else "finished", released=tm)
-                            if cancel:
-                                try:
-                                    service.step([t])
-                                except ValueError as e:
-                                    require("stale" in str(e), "wrong cancellation refusal")
-                                    checked_cancels += 1
-                                else:
-                                    raise ValueError("advanced retired ticket")
-                    progress("serving")
-                require(
-                    not active
-                    and not service.ready
-                    and not service.noise.tables
-                    and q.empty()
-                    and not faults,
-                    "unfinished requests",
-                )
-                torch.cuda.synchronize()
-                end = now()
-                work = service.work.copy()
-                cpu1, nat1, rss = process_usage(ids)
-            finally:
-                if producer is not None:
-                    stop.set()
-                    producer.join()
+            origin, timing = serve_offers(
+                service,
+                prompts,
+                binding,
+                offer,
+                delivered,
+                advancing,
+                trace=False,
+                synchronize=torch.cuda.synchronize,
+            )
+            work = service.work.copy()
+            cpu1, nat1, rss = process_usage(ids)
         require(
             pool.empty and all(t.count_nonzero().item() == 0 for t in pool.slots.values()), "uncleared host"
         )
         cache_size = len(bank.cache)
         bank.cache.clear()
-        require(not bank.cache and not faults, "dirty native domain")
+        require(not bank.cache, "dirty native domain")
     life = clock() - begin
     proc1 = process_usage([])[0]
     child1 = children_cpu()
     h = pool.stats - host0
     full = [transcript.prefix(i, len(bs)) for i, bs in enumerate(transcript.raw)]
     at_target = [transcript.prefix(i, target(i)) for i in range(32)]
-    first = min(r["offered"] for r in requests)
     rep = dict(
         name=name,
         offer=offer,
         provider=provider,
         size=size,
-        emitted=sent,
-        requests=requests,
-        ticks=ticks,
+        **timing,
         full=full,
         arrival_prefix=at_target,
-        wall_ns=end - first,
         lifecycle_ns=life,
         domain_setup_ns=origin - begin,
         begin_clock=begin,
-        peak_active=peak_active,
-        peak_queue=q.high,
-        stale_cancels=checked_cancels,
         work=work,
         host=h,
         direct_work=readout.work,
@@ -270,7 +179,22 @@ def case(run, size, offer, provider, pool, head, rows, prompts, man, prior):
     return sent, transcript
 
 
-def panel(run, size, net, head, rows, prompts, man, total, wide_oracle=None):
+def panel(
+    run,
+    size,
+    net,
+    head,
+    rows,
+    prompts,
+    man,
+    total,
+    wide_oracle=None,
+    *,
+    trial=case,
+    orders=ORDER,
+    reference="ref",
+    parity=compare,
+):
     before = memory()
     t = clock()
     torch.cuda.reset_peak_memory_stats()
@@ -298,16 +222,16 @@ def panel(run, size, net, head, rows, prompts, man, total, wide_oracle=None):
                 parameters=sum(p.numel() for p in net.parameters()),
             ),
         )
-        n, oracle = case(run, size, "closed", "ref", pool, head, rows, prompts, man, total)
+        n, oracle = trial(run, size, "closed", reference, pool, head, rows, prompts, man, total)
         total += n
         if wide_oracle is not None:
-            cross = compare(wide_oracle, oracle)  # retained geometry is the numerical reference
+            cross = parity(wide_oracle, oracle)  # retained geometry is the numerical reference
             dump(run / "cross-size.json", cross)
             require(cross["passed"], "cross-size closed generated byte/evidence/score mismatch")
-        for offer, provider in ORDER[size]:
-            n, actual = case(run, size, offer, provider, pool, head, rows, prompts, man, total)
+        for offer, provider in orders[size]:
+            n, actual = trial(run, size, offer, provider, pool, head, rows, prompts, man, total)
             total += n
-            audit = compare(actual, oracle)
+            audit = parity(actual, oracle)
             dump(run / f"{size}-{offer}-{provider}-parity.json", audit)
             require(audit["passed"], "closed vs. arrival semantic mismatch")
     require(not pool.slots and not pool.backend.buckets and pool.empty, "resident arena not closed")
@@ -363,6 +287,13 @@ def main(run):
         note="P2 and C14 were validated by host setup, not predictors in S14",
     )
     dump(run / "identity.json", idn)
+    total = host_pair(run, beg, small, head, rows, prompts, man)
+    require(total == 3552 and digest_state(head) == meta["after"], "wrong work or updated head")
+    complete(run, total, beg, head=digest_state(head))
+
+
+def host_pair(run, beg, small, head, rows, prompts, man, *, exercise=panel):
+    """Charge construction and transfer; neither size receives a preconstructed arena."""
     load_mem = memory()
     load_peak = torch.cuda.max_memory_allocated()
     load_reserved = torch.cuda.max_memory_reserved()
@@ -390,7 +321,7 @@ def main(run):
             peak_reserved=torch.cuda.max_memory_reserved(),
         ),
     )
-    total, wide_oracle = panel(run, "replicated", wide, head, rows, prompts, man, 0)
+    total, wide_oracle = exercise(run, "replicated", wide, head, rows, prompts, man, 0)
     t = clock()
     del wide
     torch.cuda.synchronize()
@@ -407,8 +338,11 @@ def main(run):
             peak_reserved=torch.cuda.max_memory_reserved(),
         ),
     )
-    total, _ = panel(run, "retained", small, head, rows, prompts, man, total, wide_oracle=wide_oracle)
-    require(total == 3552 and digest_state(head) == meta["after"], "wrong work or updated head")
+    total, _ = exercise(run, "retained", small, head, rows, prompts, man, total, wide_oracle=wide_oracle)
+    return total
+
+
+def complete(run, total, beg, **weights):
     dump(
         run / "complete.json",
         dict(
@@ -416,7 +350,7 @@ def main(run):
             server_pid=os.getpid(),
             lifecycle_ns=clock() - beg,
             steps=0,
-            head=digest_state(head),
+            **weights,
             memory=memory(),
         ),
     )

@@ -118,6 +118,8 @@ class EntryDecision:
     trust: torch.Tensor | None
     keys: int  # all logical archive suffix probes on DIRECT, actual requested program keys on ENTER
     nonemit: int
+    session_id: str
+    visible: int
 
 
 class DirectEntryProgram(nn.Module):
@@ -154,7 +156,9 @@ class DirectEntryProgram(nn.Module):
         for q, v, a, lp, mix, glp in zip(streams, views, branches, scores, trust, gate_lp, strict=True):
             q.session.pending = True
             q.emitted()
-            out.append(EntryDecision(lp, glp, glp, None, mix, len(a.probes), 0))
+            out.append(
+                EntryDecision(lp, glp, glp, None, mix, len(a.probes), 0, q.session.id, q.session.visible)
+            )
             if observe is not None:  # diagnostic after scoring, not a source of features
                 observe(q.session, v, a)
         return out
@@ -168,11 +172,34 @@ class DirectEntryProgram(nn.Module):
                 raise ValueError("unbound conditional program result")
             q.emitted()
             out.append(
-                EntryDecision(d.log_probs, glp, glp + d.log_policy, d, None, d.requests, len(d.trace) - 1)
+                EntryDecision(
+                    d.log_probs,
+                    glp,
+                    glp + d.log_policy,
+                    d,
+                    None,
+                    d.requests,
+                    len(d.trace) - 1,
+                    d.session_id,
+                    d.visible,
+                )
             )
         return out
 
-    def forward(self, streams, hidden, base, *, bank, row_ids, gate_seed, program_rng=None, mode="sample"):
+    def forward(
+        self,
+        streams,
+        hidden,
+        base,
+        *,
+        bank,
+        row_ids,
+        gate_seed,
+        program_rng=None,
+        mode="sample",
+        direct_work=None,
+        on_direct=None,
+    ):
         """Score only the current frontier. Caller observes its actual byte separately. No mask argument."""
         self._check_batch(streams, hidden, base)
         _ids(row_ids, len(streams), gate_seed)
@@ -195,7 +222,9 @@ class DirectEntryProgram(nn.Module):
                 subset = (
                     self._program_batch(*args, self.program.batch_runner(), mode, program_rng)
                     if enter
-                    else self._direct_batch(*args, bank, Counter(), None)
+                    else self._direct_batch(
+                        *args, bank, Counter() if direct_work is None else direct_work, on_direct
+                    )
                 )
                 for i, d in zip(ix, subset, strict=True):
                     out[i] = d
@@ -363,8 +392,7 @@ def direct_entry_teacher_force(
         total = nll.sum()
         totals.append(total)
         terms.append(
-            total
-            + ((f - baseline_per_remaining * remaining) * torch.stack([d.log_policy for d in ds])).sum()
+            total + ((f - baseline_per_remaining * remaining) * torch.stack([d.log_policy for d in ds])).sum()
         )
         future.append(f)
     targets = sum(len(w) - 1 for w in windows)

@@ -133,15 +133,21 @@ class LiveRecords:
     """Exactly one open native document. Mirror only observed bytes for span values and validation."""
 
     def __init__(self, document, start, *, encode=None):
-        self.document, self.start = document, start
         self.native = Live()
+        self._bind(document, start, self.native.session_id, lambda: self.native.visible, encode)
+
+    def _bind(self, document, start, session_id, watermark, encode):
+        self.document, self.start = document, start
         self.data = bytearray()
         self.stats = Counter()
-        self.id = self.native.session_id
-        self.binding = dict(session_id=self.id, watermark=lambda: self.native.visible)
+        self.id = session_id
+        self.binding = dict(session_id=self.id, watermark=watermark)
         self.values = SpanValues(
             "tape", self.id, self.bounds, self.read, scope="whole", encode=encode, **self.binding
         )
+
+    def _query_native(self):
+        return self.native
 
     def close(self):
         self.native.close()
@@ -165,7 +171,7 @@ class LiveRecords:
         if not 0 < len(k) <= DEPTH:
             return Unavailable("live branch depth")
         self.stats["branch_rpcs"] += 1
-        return self.native.branch(k)
+        return self._query_native().branch(k)
 
     def locate(self, keys, cap):
         rows = []
@@ -182,7 +188,7 @@ class LiveRecords:
                     rows.append(Unavailable("live occurrence row budget"))
                     continue
             self.stats["locate_rpcs"] += 1
-            reply = self.native._rpc(f"locate {k.hex()} 0 {n} {limit}")
+            reply = self._query_native()._rpc(f"locate {k.hex()} 0 {n} {limit}")
             pos = reply["positions"]
             if not (
                 isinstance(pos, list)

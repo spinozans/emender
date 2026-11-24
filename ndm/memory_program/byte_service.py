@@ -18,6 +18,7 @@ import numpy as np
 import torch
 from .runtime import Limits, Session
 from .machine import Decision
+from .direct_entry import EntryDecision
 from .serving import place_inputs, serve_ready
 
 
@@ -35,7 +36,7 @@ class Reply:
     ticket: Ticket
     byte: int
     visible_before: int
-    decision: Decision | None = None  # opt-in private trace, belongs only to this caller
+    decision: Decision | EntryDecision | None = None  # opt-in private trace, belongs only to this caller
 
 
 @dataclass(slots=True)
@@ -47,6 +48,7 @@ class _Client:
     prompt: bytes | None
     origin: int
     limit: int
+    row_id: int
     sent: int = 0
     last: int | None = None
 
@@ -92,7 +94,8 @@ class ByteService:
     For an explicit bypass instead provide direct(attachments, base_logp) -> [B,256] log probabilities.
     A trained bypass can instead provide feature_direct(sessions, attachments, features(h), base_logp).
     Its validate_binding(session, attachment) runs before host admission; it owns placement and head checks. All deliver argmax bytes; 'sample' refers only to
-    workbench instructions and operands.
+    workbench instructions and operands (and the gate for entry=EntryReadout). For that predictor
+    mount a fresh (session, EntryStream) and close the stream on exit; use distinct active row IDs.
     """
 
     def __init__(
@@ -105,13 +108,14 @@ class ByteService:
         seed=0,
         direct=None,
         feature_direct=None,
+        entry=None,
         limits=Limits(),
     ):
         if (
             not arena.empty
             or torch.is_grad_enabled()
             or mode not in ("greedy", "sample")
-            or sum(x is not None for x in (policy, direct, feature_direct)) != 1
+            or sum(x is not None for x in (policy, direct, feature_direct, entry)) != 1
             or (feature_direct is not None and mode != "greedy")
         ):
             raise ValueError("need an exclusive empty inference store and one predictor")
@@ -128,6 +132,9 @@ class ByteService:
         self.policy = policy
         self.direct = direct
         self.feature_direct = feature_direct
+        self.entry = entry
+        if entry is not None:
+            entry.check()
         self.features = features
         self.mode = mode
         self.noise = ArrivalUniforms(seed)
@@ -163,6 +170,10 @@ class ByteService:
             or len(prompt) + limit > self.arena.context
             or type(row_id) is not int
             or row_id < 0
+            or (
+                self.entry is not None
+                and (row_id >= 2**64 or any(c.row_id == row_id for c in self._clients.values()))
+            )
         ):
             raise ValueError("unbounded or invalid byte request")
         try:
@@ -178,12 +189,16 @@ class ByteService:
                     raise ValueError("fresh private session required")
                 if self.feature_direct is not None:
                     self.feature_direct.validate_binding(s, attachment)
+                if self.entry is not None:
+                    self.entry.validate_binding(s, attachment)
                 host = self.arena.admit(s.id)
-                s.observe(prompt)
+                (s if self.entry is None else attachment).observe(prompt)
                 self._generation += 1
                 t = Ticket(self._generation)
-                self._clients[t] = _Client(s, attachment, host, stack.pop_all(), prompt, len(prompt), limit)
-                if self.policy is not None and self.mode == "sample":
+                self._clients[t] = _Client(
+                    s, attachment, host, stack.pop_all(), prompt, len(prompt), limit, row_id
+                )
+                if (self.policy is not None or self.entry is not None) and self.mode == "sample":
                     self.noise.admit(s, row_id, limit)
                 self.work["admissions"] += 1
                 return t
@@ -248,6 +263,21 @@ class ByteService:
             for c, d in zip(cs, ds, strict=True)
         ):
             raise ValueError("unbound decision")
+        if self.entry is not None:
+            for c, d in zip(cs, ds, strict=True):
+                c.attachment.check()
+                if (
+                    not isinstance(d, EntryDecision)
+                    or (d.session_id, d.visible) != (c.session.id, c.session.visible)
+                    or (d.program is None) != (d.trust is not None)
+                    or not c.session.pending
+                    or (
+                        d.program is not None
+                        and (d.program.session_id, d.program.visible, d.program.mode)
+                        != (c.session.id, c.session.visible, self.mode)
+                    )
+                ):
+                    raise ValueError("unbound direct-entry decision")
         if lp.shape != (len(cs), 256) or lp.dtype != torch.float32:
             raise ValueError("bad output packet")
         ok = lp.isfinite().all(1) & (lp.logsumexp(1).abs() < 5e-5)
@@ -257,7 +287,7 @@ class ByteService:
         replies = []
         for t, c, (b, _), d in zip(ts, cs, raw, ds, strict=True):
             visible = c.session.visible
-            c.session.observe(bytes([b]))
+            (c.session if self.entry is None else c.attachment).observe(bytes([b]))
             c.last = b
             c.sent += 1
             replies.append(Reply(t, b, visible, d if trace else None))
@@ -276,9 +306,24 @@ class ByteService:
                 raise ValueError("invalid live frontier")
             if self.policy is not None and self.policy._stamp() != self._stamp:
                 raise ValueError("changed service policy")
+            if self.entry is not None:
+                self.entry.check()
+                if on_lookup is not None:
+                    raise ValueError("lookup callbacks not supported by direct-entry service")
             h, base = self._inputs(cs)
             ds = [None] * len(cs)
-            if self.feature_direct is not None:
+            if self.entry is not None:
+                ds = self.entry(
+                    [c.session for c in cs],
+                    [c.attachment for c in cs],
+                    self.features(h),
+                    base,
+                    row_ids=[c.row_id for c in cs],
+                    mode=self.mode,
+                    generator=self.noise if self.mode == "sample" else None,
+                )
+                lp = torch.stack([d.log_probs for d in ds])
+            elif self.feature_direct is not None:
                 lp = self.feature_direct(
                     [c.session for c in cs], [c.attachment for c in cs], self.features(h), base
                 )
