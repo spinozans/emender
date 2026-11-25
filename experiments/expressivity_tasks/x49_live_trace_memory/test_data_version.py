@@ -58,6 +58,7 @@ def test_freeze_and_extract_reads_only_verified_train_documents(tmp_path, monkey
     st = blob.stat()
     reg = dict(
         schema="x49-v2",
+        amendment_sha=p.V2_SPEC,
         panels=panel,
         source=dict(
             path=str(blob), inode=st.st_ino, size=st.st_size, mtime_ns=st.st_mtime_ns
@@ -107,3 +108,20 @@ def test_freeze_and_extract_reads_only_verified_train_documents(tmp_path, monkey
     )
     with pytest.raises(ValueError, match="already exists"):
         p.extract_train(root, protocol="v2")
+    from experiments.expressivity_tasks.x49_live_trace_memory import train_stream as ts
+
+    monkeypatch.setattr(ts, "V2_QUOTAS", q)
+    monkeypatch.setattr(ts, "V2_IDENTITY", p.sha(dst / "train/identity.json"))
+    stream = ts.TrainStream(root)
+    for seed in p.SEEDS:
+        for k, i in enumerate(p.order(panel["train"], seed), 1):
+            r = panel["train"][i]
+            raw = dict((row["document"], w) for row, w in pairs)[r["doc"]]
+            assert stream.sample(seed, k) == (r["doc"], p.window(raw, r))
+        with pytest.raises(ValueError):
+            stream.sample(seed, 3)
+    target = dst / "train/windows.u8"
+    w = target.read_bytes()
+    target.write_bytes(w[:-1] + bytes([w[-1] ^ 1]))
+    with pytest.raises(ValueError, match="windows.u8"):
+        ts.TrainStream(root)
