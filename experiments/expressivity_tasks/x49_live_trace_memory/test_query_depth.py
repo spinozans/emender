@@ -101,7 +101,10 @@ def test_longer_context_ties_matched_tie_break_and_no_control_fallback():
         w[k - 32 : k + 1] = key + b"B"
     w[392:401] = key[-8:] + b"B"
     w[t - 31 : t + 1] = key
-    r = addresses(bytes(w), policy="E")[-1]
+    word = bytes(w)
+    r = addresses(word[: t + 1], policy="E")[-1]
+    assert r == next(row for row in addresses(word, policy="E") if row.t == t)
+    assert r == oracle(word, t, 4096, "E")
     assert (r.t, r.latest, r.extended, r.longest) == (540, 400, 290, 32)
     with pytest.raises(ValueError):
         addresses(bytes(w), policy="rotate")
