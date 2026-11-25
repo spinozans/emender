@@ -55,7 +55,8 @@ def test_source_membership_order_and_shift():
                 j = r["start"]
                 assert w == orig[r["sha256"]][j : j + p.T + 1]
                 with pytest.raises(ValueError, match="document"):
-                    p.window(bytes(r["length"]), r)
+                    raw = orig[r["sha256"]]
+                    p.window(bytes([raw[0] ^ 1]) + raw[1:], r)
     with pytest.raises(ValueError, match="insufficient"):
         p.select(rows, bad, p.N, end)
     with pytest.raises(ValueError, match="seed"):
