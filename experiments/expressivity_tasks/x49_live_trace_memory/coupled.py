@@ -14,6 +14,7 @@ from ..x48_muon_continuation.data import ROOT, check, sha
 from ..x48_muon_continuation.learning import hybrid, factor
 from .panels import SEEDS, T
 from .values import LiveValueHead
+from .trace import TraceHead, objective as trace_objective
 
 ORIGIN = "cf7337b520958056a648e4f78a939ded3ed5a4d1bc8f871d8a900d64464b1357"
 PEAK = (1e-4, 6e-4)
@@ -31,12 +32,28 @@ def head_groups(model):
         "mix.bias",
         "delta.bias",
     }
+    frozen = set()
+    if isinstance(model, TraceHead):
+        mu = {"literal." + n for n in mu} | {
+            "value.weight",
+            "mix.weight",
+            "delta.weight",
+        }
+        aux = {"literal." + n for n in aux} | {"value.bias", "mix.bias", "delta.bias"}
+        policy = {"ask.weight", "ask.bias", "filing.weight", "filing.bias"}
+        if model.learned:
+            aux |= policy
+        else:
+            frozen = policy
     params = dict(model.named_parameters())
-    check(set(params) == mu | aux and not mu & aux, "unclassified X49 head tensor")
+    check(
+        set(params) == mu | aux | frozen and not mu & aux,
+        "unclassified X49 head tensor",
+    )
     check(
         len({p.untyped_storage().data_ptr() for p in params.values()}) == len(params)
         and all(
-            p.requires_grad
+            p.requires_grad == (n not in frozen)
             and p.dtype == torch.float32
             and (n not in mu or p.ndim == 2)
             for n, p in params.items()
@@ -47,14 +64,14 @@ def head_groups(model):
     return ([params[n] for n in names[0]], [params[n] for n in names[1]], *names)
 
 
-def cpu_origin(seed):
+def cpu_origin(seed, arm="B"):
     """Instantiate the real host on CPU and load the measured endpoint, not the older pre-X48 anchor."""
     from ..x42_pile_scale import lattice
     from ..x42_pile_scale.byte_velocity import model_for
     from ..x47_xsa_attention.host_vjp_bench import Packet, CHUNK_SHA
     from ..x47_xsa_attention.large_host_bench import identity, EXTERNAL
 
-    check(seed in SEEDS, "unregistered seed")
+    check(seed in SEEDS and arm in ("A", "B", "F", "C"), "unregistered seed or arm")
     ident = identity()
     check(
         sha(EXTERNAL / "lit_gpt/gdn2_ops/chunk_gdn2.py") == CHUNK_SHA,
@@ -95,6 +112,8 @@ def cpu_origin(seed):
         )
         torch.manual_seed(seed)
         head = LiveValueHead(head)
+        if arm in ("F", "C"):
+            head = TraceHead(head, learned=arm == "C")
     check(
         sum(p.numel() for p in host.parameters()) == 149855670
         and all(p.device.type == "cpu" for p in host.parameters()),
@@ -109,15 +128,17 @@ def optimizers(host, head):
     return (a, b), dict(host=ar, head=br)
 
 
-def step(host, head, opts, word, *, mode, index, width=256):
+def step(host, head, opts, word, *, mode, index, width=256, seed=None, document=None):
     """One external shifted window; no chunk detaches, no host step per instruction, no X48 work price."""
     check(
         type(word) is bytes
         and 2 <= len(word) <= T + 1
-        and mode in ("A", "B")
+        and mode in ("A", "B", "F", "C")
+        and isinstance(head, TraceHead) == (mode in ("F", "C"))
+        and (mode not in ("F", "C") or head.learned == (mode == "C"))
         and type(index) is int
         and 1 <= index <= 1024,
-        "invalid literal update",
+        "invalid X49 update",
     )
     check(
         torch.are_deterministic_algorithms_enabled()
@@ -138,10 +159,33 @@ def step(host, head, opts, word, *, mode, index, width=256):
     tx = HostVJP(host, width=width, microbatch=1, remat=False)
     inputs = word[:-1]
     h, logits = tx.stage(torch.tensor([list(inputs)], dtype=torch.long))
-    lp = head(inputs, h[0], logits[0], mode=mode, horizon=4096)
-    # Target-specific gather happens only after the head has returned every byte probability.
-    nll = F.nll_loss(lp, torch.tensor(list(word[1:]), dtype=torch.long))
-    tx.backward(nll)
+    work = dict(
+        private_queries=0, private_writes=0, private_hits=0, private_collisions=0
+    )
+    if mode in ("F", "C"):
+        roll = head(
+            inputs,
+            h[0],
+            logits[0],
+            seed=seed,
+            document=document,
+            visit=index,
+            horizon=4096,
+        )
+        loss, nll = trace_objective(
+            roll, torch.tensor(list(word[1:]), dtype=torch.long), learned=head.learned
+        )
+        work = dict(
+            private_queries=len(roll.queried),
+            private_writes=len(roll.filed),
+            private_hits=sum(j is not None for j in roll.source),
+            private_collisions=len(roll.filed) - len(set(roll.filed)),
+        )
+    else:
+        lp = head(inputs, h[0], logits[0], mode=mode, horizon=4096)
+        # Target-specific gather happens only after the head has returned every byte probability.
+        loss = nll = F.nll_loss(lp, torch.tensor(list(word[1:]), dtype=torch.long))
+    tx.backward(loss)
     norm = torch.nn.utils.clip_grad_norm_(
         [*host.parameters(), *head.parameters()], 1.0, error_if_nonfinite=True
     )
@@ -158,6 +202,7 @@ def step(host, head, opts, word, *, mode, index, width=256):
         targets=len(inputs),
         preupdate_nll=float(nll.detach()),
         preclip=float(norm),
+        work=work,
         host_lr=opts[0].param_groups[0]["lr"],
         head_lr=opts[1].param_groups[0]["lr"],
     )
