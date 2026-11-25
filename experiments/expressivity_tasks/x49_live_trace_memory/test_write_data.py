@@ -2,8 +2,8 @@
 
 from hashlib import sha256
 import pytest
-from ..x48_muon_continuation.data import load, sha
-from . import write_data as d
+from experiments.expressivity_tasks.x48_muon_continuation.data import load, sha
+from experiments.expressivity_tasks.x49_live_trace_memory import write_data as d
 
 
 def test_short_rank_is_not_length_or_offset_selection_or_long_test_reuse():

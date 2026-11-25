@@ -7,12 +7,19 @@ import pytest
 import torch
 
 from ndm.memory_program.direct import DirectTrust
-from ..x48_muon_continuation.learning import hybrid
-from ..x48_muon_continuation.train import save, restore
-from .coupled import PEAK, head_groups, step
-from .test_coupled import Tiny, equal
-from .values import LiveValueHead
-from .write_head import WriteHead
+from experiments.expressivity_tasks.x48_muon_continuation.learning import hybrid
+from experiments.expressivity_tasks.x48_muon_continuation.train import save, restore
+from experiments.expressivity_tasks.x49_live_trace_memory.coupled import (
+    PEAK,
+    head_groups,
+    step,
+)
+from experiments.expressivity_tasks.x49_live_trace_memory.test_coupled import (
+    Tiny,
+    equal,
+)
+from experiments.expressivity_tasks.x49_live_trace_memory.values import LiveValueHead
+from experiments.expressivity_tasks.x49_live_trace_memory.write_head import WriteHead
 
 
 def oracle(w, t, H):
