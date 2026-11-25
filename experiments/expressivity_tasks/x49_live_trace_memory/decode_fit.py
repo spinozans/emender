@@ -116,8 +116,21 @@ class Moments:
         b = np.zeros_like(self.a)
         b[seen] = self.a[seen] / n[seen, None]
         s = self.aa[seen] / n[seen, None, None] - b[seen, :, None] * b[seen, None, :]
-        s = (s + s.transpose(0, 2, 1)) * 0.5 + RIDGE * np.eye(2)
+        s = (s + s.transpose(0, 2, 1)) * 0.5
         y = self.av[seen] / n[seen, None, None] - b[seen, :, None] * m[seen, None, :]
+        # Constant code columns have identically zero centered products, including
+        # with the teacher. Two rounded divisions must not invent a tiny slope.
+        # Test the integer variance numerator, not a floating-point tolerance. At
+        # this dose both uncentered sums in code units are exactly representable.
+        for i, c in enumerate(np.flatnonzero(seen)):
+            for j in range(2):
+                if (
+                    int(n[c]) * int(self.aa[c, j, j] * 4096)
+                    == int(self.a[c, j] * 64) ** 2
+                ):
+                    s[i, j, :] = 0
+                    s[i, :, j] = 0
+                    y[i, j, :] = 0
         k = np.zeros_like(self.av)
-        k[seen] = np.linalg.solve(s, y)
+        k[seen] = np.linalg.solve(s + RIDGE * np.eye(2), y)
         return Decoder(*(torch.from_numpy(x.astype(np.float32)) for x in (m, b, k)))

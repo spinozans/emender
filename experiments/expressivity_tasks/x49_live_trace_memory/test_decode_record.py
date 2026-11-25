@@ -39,6 +39,7 @@ def test_all_write_centered_fit_vs_augmented_least_squares_and_fallback():
         ].astype(np.uint8)
         marks = rng.integers(0, 256, (len(ids), 2), dtype=np.uint8)
         marks[ids == 1] = [17, 255]  # one exactly constant cell
+        marks[ids == 17, 1] = 239  # constant in only one column
         marks[ids == 255, 0] = marks[ids == 255, 1]  # perfect collinearity
         marks[0] = 0
         v = np.tanh(rng.normal(size=(len(ids), 32))).astype(np.float32)
@@ -75,7 +76,12 @@ def test_all_write_centered_fit_vs_augmented_least_squares_and_fallback():
         np.testing.assert_allclose(
             dec.k[i].numpy(), K.astype(np.float32), rtol=2e-7, atol=3e-13
         )
-    assert torch.count_nonzero(dec.k[[1, 128, 37]]) == 0
+    assert (
+        torch.count_nonzero(dec.k[[1, 128, 37]])
+        == torch.count_nonzero(dec.k[17, 1])
+        == 0
+    )
+    assert torch.count_nonzero(dec.k[17, 0]) > 0
     with pytest.raises(ValueError, match="unaligned"):
         mom.add(
             b"x",
