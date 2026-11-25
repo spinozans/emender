@@ -144,7 +144,17 @@ def test_variable_length_paired_cost_decision_and_conservation(binary):
         ]
         for s in SEEDS
     }
+    from experiments.expressivity_tasks.x49_live_trace_memory.transfer_analysis import (
+        audit_cost,
+    )
+
     r = stats.summarize(logs, hs, sizes)
+    check = r["branch_cost_by_seed"]["4901"]
+    audit_cost(logs[4901], check)
+    with pytest.raises(ValueError, match="shared-path time"):
+        audit_cost(
+            logs[4901], dict(check, shared_plus_J_s=check["shared_plus_J_s"] * 2)
+        )
     ix = np.random.default_rng(4912).integers(0, 3, (10000, 3))
     den = np.array(sizes)[ix].sum(1)
     ds = []
