@@ -115,6 +115,28 @@ def test_ls_freeze_requires_its_own_budget_model_and_incumbent(tmp_path, monkeyp
         p.freeze(p.JOB, "fixture")
 
 
+def test_independent_solve_rejects_tampering_in_correlated_columns():
+    from experiments.expressivity_tasks.x49_live_trace_memory.surprise_report import (
+        checked_ridge_solutions,
+    )
+
+    m = np.ones((4, 4)) + p.RIDGE * np.eye(4)
+    truth = np.array([1.0, 0.4, 0.08, 0.08])
+    r = m @ truth
+    orig = np.linalg.solve(m, r)
+    chol = np.linalg.cholesky(m)
+    audit = np.linalg.solve(chol.T, np.linalg.solve(chol, r))
+    checked_ridge_solutions(m, r, orig, audit)
+    # Move in a weak direction. Checking only the dominant direction or printed coefficient
+    # digits would miss this corruption. Test both stored and independent solutions.
+    altered = orig + np.array([0.0, 0.0, 1e-7, -1e-7])
+    for a, b in ((altered, audit), (orig, altered)):
+        with pytest.raises(ValueError, match="inaccurate independent"):
+            checked_ridge_solutions(m, r, a, b)
+    with pytest.raises(ValueError, match="missing positive ridge"):
+        checked_ridge_solutions(np.ones((4, 4)), r, orig, audit)
+
+
 def test_correlation_zero_variance_and_primary_vs_predictor_decisions():
     def calc(x, y):
         x, y = np.array(x), np.array(y)

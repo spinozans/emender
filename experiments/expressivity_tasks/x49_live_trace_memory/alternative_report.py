@@ -38,7 +38,9 @@ def report(*, study="V"):
         f"different {study} model bytes, incumbent or data",
     )
     sealed = data.bound(d / "fit-frozen.json", r["fit_freeze_sha"])
-    residual = check_fits(d, sealed, dims=p.DIMS, fit_documents=data.N["fit"])
+    residual = check_fits(
+        d, sealed, dims=p.DIMS, fit_documents=data.N["fit"], conditioned=study == "LS"
+    )
     book = data.bound(data.BASE / "reservation.json", r["data"]["rows_sha"])
     roles = data.checked_roles(book)
     check_bootstrap(
