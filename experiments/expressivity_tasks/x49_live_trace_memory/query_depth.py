@@ -5,6 +5,7 @@ from __future__ import annotations
 from bisect import bisect_left, bisect_right
 from collections import Counter
 from dataclasses import dataclass
+from time import perf_counter
 
 import torch
 from .compact import evidence, pack
@@ -107,7 +108,16 @@ def addresses(word, *, horizon=4096, policy):
 
 
 def score(
-    head, word, hidden, logits, *, policy, horizon=4096, work=None, diagnostics=None
+    head,
+    word,
+    hidden,
+    logits,
+    *,
+    policy,
+    horizon=4096,
+    work=None,
+    diagnostics=None,
+    timing=None,
 ):
     """Score all 256 next bytes; diagnostics are output only. No caller-supplied payload slots.
 
@@ -117,6 +127,8 @@ def score(
     if not isinstance(head, LiveValueHead) or policy not in ("J", "E", "M"):
         raise ValueError("Q requires a B reader and a registered address policy")
     if policy == "J":
+        if timing is not None:
+            timing["extra_address_s"] = 0.0
         return head(word, hidden, logits, mode="B", horizon=horizon, work=work)
     if hidden.shape != (len(word), head.direct.host_dim) or logits.shape != (
         len(word),
@@ -125,10 +137,13 @@ def score(
         raise ValueError("unaligned Q inputs")
     dev = hidden.device
     f, q, src, _, counts = evidence(word, horizon, device=dev, rotate=False)
+    start = perf_counter() if timing is not None else None
     new = Counter()
     rows = zip(q.tolist(), (f[0][q, 7] * 8).long().tolist(), src.tolist(), strict=True)
     hits = list(_hits(word, horizon, rows, policy, new))
     slots = torch.tensor([r.selected for r in hits], device=dev, dtype=torch.long)
+    if timing is not None:
+        timing["extra_address_s"] = perf_counter() - start
     base, _ = head.direct(hidden, logits, f)
     ids = torch.tensor(list(word), dtype=torch.long, device=dev)
     written = head.writer(torch.cat((hidden, head.byte(ids)), dim=-1)).tanh()
