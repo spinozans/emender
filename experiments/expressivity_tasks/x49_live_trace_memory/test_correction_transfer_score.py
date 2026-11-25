@@ -144,10 +144,13 @@ def test_latest_discount_once_per_arrival_support_and_reset_against_direct_enume
     assert not r.any() and work["peak_pair_cells"] == work["active_rows"] == 0
 
 
-def test_dense_prefix_scores_tv_and_all_old_answers_native_writer(binary):
-    w = orig.word()
+@pytest.mark.parametrize("two_keys", (False, True), ids=("same-law", "different-laws"))
+def test_dense_prefix_scores_tv_and_all_old_answers_native_writer(binary, two_keys):
+    # The original PC motif exercises the pair exchange but its local and prefix
+    # correction laws coincide. Keep that null; mix literal keys for a contrast.
+    w = planted()[0] if two_keys else orig.word()
     wr = binary[-1]
-    host, head, h, z, p = orig.fixture(w, wr)
+    host, head, _, _, p = orig.fixture(w, wr)
     q = orig.queries(len(w))
     _, x, tv = direct(w, q)
     expected = dict(
@@ -165,13 +168,23 @@ def test_dense_prefix_scores_tv_and_all_old_answers_native_writer(binary):
     ans, _, row = pt.answers(host, head, w, BETA, 4902, 4, wr, width=8)
     assert (
         set(ans) == set(expected) == set(pt.ARMS)
-        and row["work"]["prefix_different_law_rows"] == sum(tv > 1e-12) > 0
-        and isclose(row["conditional_tv_sum"], sum(tv), rel_tol=1e-14)
+        and row["work"]["matched_query_rows"] > 0
+        and row["work"]["prefix_different_law_rows"] == sum(tv > pt.TV_TOL)
+        and bool(np.any(tv > pt.TV_TOL)) == two_keys
+        and isclose(
+            row["conditional_tv_sum"],
+            sum(tv),
+            rel_tol=1e-14,
+            abs_tol=np.finfo(np.float64).eps * row["work"]["marginal_entries"],
+        )
     )
     assert row["work"]["changed_conditional_rows"] == p.work[
         "changed_conditional_rows"
     ] and torch.equal(ans["PREFIX"][~x.any((1, 2))], p.base[~x.any((1, 2))])
-    assert not torch.equal(ans["PREFIX"], ans["PAIR"])
+    if two_keys:
+        assert not torch.allclose(ans["PREFIX"], ans["PAIR"], rtol=0, atol=1e-12)
+    else:
+        torch.testing.assert_close(ans["PREFIX"], ans["PAIR"], rtol=0, atol=2e-14)
     for a in ans:
         torch.testing.assert_close(ans[a], expected[a], rtol=0, atol=2e-14)
     torch.testing.assert_close(
