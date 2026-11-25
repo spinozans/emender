@@ -16,7 +16,7 @@ DESCRIPTOR = "eabfebf0b7b02b3f0cfdd8d213efd7cacafcca378b792474d4ac6ab4e0573c93"
 
 @contextmanager
 def mount():
-    from ..x47_xsa_attention import w3_data as w
+    from experiments.expressivity_tasks.x47_xsa_attention import w3_data as w
 
     check(
         sha(w.EXE) == NATIVE and sha(w.HERE / "b1_mounts.json") == DESCRIPTOR,
@@ -30,7 +30,7 @@ def mount():
 
 
 def native_check(pages):
-    from ..x47_xsa_attention.w3_data import STOCK
+    from experiments.expressivity_tasks.x47_xsa_attention.w3_data import STOCK
 
     check(sha(STOCK) == STOCK_SHA, "foreign stock binary")
     hist = {}

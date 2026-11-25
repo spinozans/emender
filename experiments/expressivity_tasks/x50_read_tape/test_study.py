@@ -93,7 +93,7 @@ def test_probe_access_stops_before_any_source_or_reservation_without_fit(
 
 def test_window_cut_checks_raw_digest_before_shifts():
     import hashlib
-    from ..x49_live_trace_memory.panels import window
+    from experiments.expressivity_tasks.x49_live_trace_memory.panels import window
 
     doc = bytes(range(256)) * 33 + bytes([255])
     r = dict(

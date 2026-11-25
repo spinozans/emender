@@ -10,7 +10,13 @@ from time import monotonic
 
 import numpy as np
 
-from ..x48_muon_continuation.data import MAN_SHA, MIN_OFFSET, check, sha, write_json
+from experiments.expressivity_tasks.x48_muon_continuation.data import (
+    MAN_SHA,
+    MIN_OFFSET,
+    check,
+    sha,
+    write_json,
+)
 from .program import ARMS, T
 
 HERE = Path(__file__).resolve().parent
@@ -87,7 +93,10 @@ def qualified():
 
 def select():
     # Historical selectors rederive receipts and reservations, not payloads.
-    from ..x49_live_trace_memory import correction_transfer_data as pt, panels
+    from experiments.expressivity_tasks.x49_live_trace_memory import (
+        correction_transfer_data as pt,
+        panels,
+    )
 
     parent = pt.u.bound(
         pt.u.HERE / "receipts/correction_transfer_result.json", PT_PUBLIC
@@ -161,7 +170,7 @@ def frozen():
 
 
 def extract(role):
-    from ..x49_live_trace_memory.panels import window
+    from experiments.expressivity_tasks.x49_live_trace_memory.panels import window
 
     qualified()
     if role not in N:
