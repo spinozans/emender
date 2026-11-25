@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 import argparse
+from importlib.metadata import version
 import json
 import os
+import platform
 import re
 import resource
 import shutil
@@ -26,6 +28,13 @@ from .panels import OUT
 
 MOD = MODULE + ".panel"
 GATES = 47
+PACKAGES = {
+    "torch": "2.9.1",
+    "triton": "3.5.1",
+    "flash-linear-attention": "0.5.1",
+    "numpy": "2.4.6",
+}
+DEVICE = "NVIDIA RTX 6000 Ada Generation"
 SPEC = "93fc4fef2a20f50c0c8be5eb6224650e8cd627f0fad3eea0c4cf69b58a9597f1"
 METER = "cb1332f3f6b2b9b592ed5c7f148386168aa6218c1b7e71275c7353e67e899266"
 
@@ -39,6 +48,12 @@ def cpu():
 
 def source():
     source_ok()
+    check(
+        platform.python_version() == "3.12.3"
+        and {k: version(k) for k in PACKAGES} == PACKAGES
+        and os.getenv("NDM_PIN_TRITON_AUTOTUNE", "1") == "1",
+        "runtime drift from metered implementation",
+    )
     check(
         sha(HERE / "PANEL.md") == SPEC
         and sha(HERE / "receipts/meter.json") == METER
@@ -222,6 +237,12 @@ def enter(job):
         ),
         "wrong training environment",
     )
+    check(
+        str(torch.__version__) == "2.9.1+cu128"
+        and torch.cuda.get_device_name() == DEVICE
+        and torch.cuda.get_device_properties(0).total_memory == 50876841984,
+        "different from metered host device/build; no substitution",
+    )
     torch.use_deterministic_algorithms(True, warn_only=False)
     torch.set_num_threads(4)
     torch.set_float32_matmul_precision("highest")
@@ -241,6 +262,10 @@ def enter(job):
             trainer_start=procstat(os.getpid())[19],
             device=torch.cuda.get_device_name(),
             torch=str(torch.__version__),
+            packages=PACKAGES,
+            python=platform.python_version(),
+            cpu_threads=4,
+            host_precision="BF16 autocast/FP32 master",
             owner=owner,
         ),
     )
