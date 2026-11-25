@@ -3,6 +3,7 @@
 from __future__ import annotations
 from time import perf_counter
 from math import isfinite
+import numpy as np
 import torch
 from .error_history import ARMS, DIMS, fields, response
 from .surprise_fit import RidgeMoments, _labels
@@ -12,6 +13,25 @@ from .endpoint import frozen_prefill
 class Moments(RidgeMoments):
     dims = DIMS
     common_arm = "COUNT"
+
+    def freeze(self):
+        z = super().freeze()
+        d = DIMS["HISTORY"]
+        n = self.targets
+        for k in ("ERROR", "SHIFT"):
+            if not (
+                np.allclose(
+                    self.gram[k][:d, :d] / n,
+                    self.gram["HISTORY"] / n,
+                    rtol=1e-13,
+                    atol=1e-13,
+                )
+                and np.allclose(
+                    self.rhs[k][:d] / n, self.rhs["HISTORY"] / n, rtol=1e-13, atol=1e-13
+                )
+            ):
+                raise ValueError("different HISTORY features or exposure in EH fits")
+        return z
 
     @torch.inference_mode()
     def add(self, packet, targets):
