@@ -56,6 +56,11 @@ def check_bootstrap(folder, stats, hashes, *, short_targets=None, study="U"):
 
         check(not final, "no V final licensed")
         seed = 4909
+    elif study == "LS":
+        from .literal_mark_analysis import ARMS, PAIRS
+
+        check(not final, "no LS final licensed")
+        seed = 4910
     else:
         check(study == "U", "unknown bootstrap")
         ARMS, PAIRS = ana.ARMS, ana.PAIRS
