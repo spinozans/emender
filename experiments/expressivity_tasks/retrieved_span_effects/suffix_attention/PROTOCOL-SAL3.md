@@ -170,3 +170,16 @@ probe was ever opened:
    (no exclusion), a receipted convention.
 5. The zstd dictionary baseline is unchanged: the raw archive contains
    the probe documents verbatim, exactly as registered.
+
+## Operator window extension (2026-11-28, after stage run2)
+
+The one-day mandate window (end 1795845600) closed at 06:00 UTC with the
+measurement unscored: stage `run` failed on the bound-receipt batch count
+(31 card-s) and stage `run2` failed because the model had no `xsacount`
+forward branch (87 card-s). The operator extended the window explicitly:
+
+> "no more leases. you have a 99 year lease lol just keep working"
+
+The campaign end is rebound accordingly (now + 99 years, receipted in the
+qualification registration); the cap, ledger, single-use, no-retry, and
+probe-opening disciplines are unchanged.

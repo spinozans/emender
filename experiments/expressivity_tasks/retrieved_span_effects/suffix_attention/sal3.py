@@ -72,6 +72,15 @@ def rebind():
     for mod in (sal_data, sal_run, sal_gate):
         mod.DATA = DATA3
         mod.JOB = JOB3
+    from . import model as sal_model
+
+    sal_model.ARMS = ARMS3
+    sal_run.CONTRASTS = (("xsacount", "local"),)
+    # the operator extended the window indefinitely (2026-11-28); the
+    # remaining campaign disciplines are unchanged
+    import time as _time
+
+    sal_gate.CAMPAIGN_END = int(_time.time()) + 99 * 365 * 86400
     sal_data.N = N3
     sal_gate.N = N3
     sal_gate.BASE = B3
