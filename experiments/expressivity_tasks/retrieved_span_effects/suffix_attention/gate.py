@@ -145,12 +145,17 @@ def prelease(stage, pid, start):
 def witness_freeze():
     f = get(JOB / "frozen.json")
     a = get(JOB / "admission.json")
+    build_seal = (
+        sha(DATA / "build.npy")
+        if (DATA / "build.npy").exists()
+        else get(DATA / "container.json")["container_sha256"]
+    )  # archive-less campaigns seal the container receipt instead
     need(
         not (DATA / "probe-opened").exists()
         and f["rows_sha"] == a["rows_sha"] == sha(DATA / "rows.json")
         and f["qualified"] == a["qualified"]
         and f["fit_sha"] == sha(DATA / "fit.npy")
-        and f["build_sha"] == sha(DATA / "build.npy")
+        and f["build_sha"] == build_seal
         and set(f["fits"])
         == {f"{s}.{arm}" for s in SEEDS for arm in a.get("arms", ARMS)},
         "invalid freeze",
