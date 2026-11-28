@@ -243,7 +243,16 @@ def observe():
                 and (JOB / "frozen.json").exists()
                 and not (JOB / "freeze-ack.json").exists()
             ):
-                witness_freeze()
+                try:
+                    witness_freeze()
+                except RuntimeError as e:
+                    # a genuine invalid freeze fails consistently and the
+                    # stage dies at its own bounded ack wait; a transient
+                    # (racing the stage's freeze/receipt writes) clears on
+                    # the next poll
+                    print("witness retry:", e, flush=True)
+                    time.sleep(0.5)
+                    continue
                 print("ALL FITS WITNESSED", flush=True)
             if (
                 proven
