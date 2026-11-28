@@ -366,3 +366,51 @@ def test_shallow_oracle_matches_direct_brute_force():
         assert g["width"] == want["width"], (ctx, g["width"], want["width"])
         assert g["eof"] == want["eof"], (ctx, g["eof"], want["eof"])
         assert np.array_equal(g["hist"], want["hist"]), ctx
+
+
+def test_xsacount_forward_synthetic():
+    """The count-law arm: forward/backward on synthetic batch tensors.
+
+    Includes a zero-mass position (document start): the arm must contribute
+    zero advice weight there, never a NaN.
+    """
+    import torch
+
+    sal3.rebind()
+    m = SalLM(0)
+    torch.manual_seed(1)
+    W = 8
+    NWIN = 6
+    Q, D = W * NWIN, m.g_x.shape[0]
+    ids = torch.randint(0, 256, (Q,))
+    lengths = torch.tensor([W] * NWIN)
+    batch = dict(
+        ids=ids,
+        targets=torch.randint(0, 256, (Q,)),
+        lengths=lengths,
+        rows=100_000,
+        local_rows=torch.arange(Q),
+        local_succ=torch.randint(0, 256, (Q,)),
+        pair_owner=torch.arange(Q),
+        pair_row=torch.arange(Q),
+        m=torch.rand(Q, D) * 1e9 + 1.0,
+        h=torch.randint(0, 10, (Q, D, 256)),
+    )
+    batch["m"][0] = 0.0  # zero archive mass
+    batch["h"][0] = 0
+    for arm in ("local", "xsacount"):
+        m.zero_grad()
+        loss = m(batch, arm).mean()  # the forward returns per-position losses
+        loss.backward()
+        assert torch.isfinite(loss), f"{arm} loss not finite"
+        assert all(
+            torch.isfinite(p.grad).all() for p in m.parameters() if p.grad is not None
+        ), f"{arm} grads not finite"
+    # xsacount must actually use its own fitted scalars
+    assert m.g_x.grad is not None and torch.isfinite(m.g_x.grad).all()
+    assert m.log_pi_x.grad is not None and torch.isfinite(m.log_pi_x.grad).all()
+    # the local arm must not move the count-law scalars
+    m.zero_grad()
+    loss_local = m(batch, "local").mean()
+    loss_local.backward()
+    assert m.g_x.grad is None or torch.all(torch.zeros_like(m.g_x.grad) == m.g_x.grad)

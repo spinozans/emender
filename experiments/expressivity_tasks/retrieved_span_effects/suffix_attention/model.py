@@ -66,6 +66,11 @@ class SalLM(nn.Module):
         self.register_buffer("omega", 0.05 * torch.randn(rank, width))
         self.log_pi = nn.Parameter(torch.tensor(-1.0))
         self.g = nn.Parameter(torch.linspace(-2.0, 2.0, MAX_DEPTH + 1))
+        # SAL-3's externally indexed count-law arm: its own fitted per-class
+        # weights and archive prior, drawn after the shared host parameters
+        # so every arm starts paired from the same seed
+        self.log_pi_x = nn.Parameter(torch.tensor(-1.0))
+        self.g_x = nn.Parameter(torch.linspace(-2.0, 2.0, MAX_DEPTH + 1))
 
     def states(self, ids, spans):
         """Archive/document encodings: byte embedding plus causal prefix mean."""
@@ -161,6 +166,26 @@ class SalLM(nn.Module):
             num = torch.einsum("d,qdv->qv", w, batch["h"] @ e_vec)
             logs.append(torch.log(mass))
             vals.append(num / den[:, None])
+            owner.append(torch.arange(Q, device=dev))
+        elif arm == "xsacount":
+            # the count law over the transport-bound class tensors: fitted
+            # per-depth-class weights and archive prior, no in-RAM archive
+            w = torch.exp(self.g_x)
+            m = batch["m"]
+            h = batch["h"].to(torch.float32)
+            den = (w[None, :] * m).sum(-1)
+            # a position with no archive mass must contribute zero weight,
+            # never a NaN: log(0) = -inf kills the logm, the value stays
+            # finite through the guarded denominator
+            den_s = torch.where(den > 0, den, torch.ones_like(den))
+            # log of the mass, computed analytically: torch.log(0)
+            # backpropagates NaN, the masked branch has zero gradient
+            logm = self.log_pi_x - log_rows + torch.log(den_s)
+            logm = torch.where(den > 0, logm, -float("inf") * torch.ones_like(logm))
+            e_vec = self.value(self.embed.weight)
+            num = torch.einsum("d,qdv->qv", w, h @ e_vec)
+            logs.append(logm)
+            vals.append(num / den_s[:, None])
             owner.append(torch.arange(Q, device=dev))
         elif arm == "order2":
             k_bank, v_bank = self.bank(archive)
