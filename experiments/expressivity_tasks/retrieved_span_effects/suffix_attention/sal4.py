@@ -473,10 +473,56 @@ def bind_all(pack, role, shuffle):
     )
 
 
+def prepare():
+    """Reserve, extract the fit role, bind the fit slots, seal ready."""
+    rebind()
+    qualified()
+    sal_settings.cpu()
+    if not (DATA4 / "rows.json").is_file():
+        reserve()
+    else:
+        need(
+            sha(DATA4 / "rows.json")
+            == sal3.get(DATA4 / "reservation.json")["rows_sha"],
+            "sealed roles mismatch",
+        )
+    if not (DATA4 / "fit.npy").is_file():
+        extract("fit")
+    else:
+        m = sal3.get(DATA4 / "fit.json")
+        need(
+            m["rows_sha"] == sha(DATA4 / "rows.json")
+            and m["array_sha"] == sha(DATA4 / "fit.npy"),
+            "sealed fit bytes mismatch",
+        )
+    if not (DATA4 / "bound-fit.npz").is_file():
+        bind_role("fit")
+    else:
+        r = sal3.get(DATA4 / "bound-fit.json")
+        need(
+            r["batches_sha"] == sha(DATA4 / "bound-fit.npz"),
+            "sealed fit slots mismatch",
+        )
+    c = sal3.get(DATA4 / "container.json")
+    c["bound"] = True
+    sal3.put(DATA4 / "container.json", c)
+    sal3.put(
+        DATA4 / "ready.json",
+        dict(
+            rows=sha(DATA4 / "rows.json"),
+            fit=sha(DATA4 / "fit.json"),
+            container=sha(DATA4 / "container.json"),
+        ),
+    )
+    print("SAL-4 FIT bound; PROBE locked.", flush=True)
+
+
 def main():
     which = sys.argv[1] if len(sys.argv) > 1 else None
     if which == "reserve":
         reserve()
+    elif which == "prepare":
+        prepare()
     elif which == "bind-fit":
         bind_role("fit")
     elif which == "bind-probe":
