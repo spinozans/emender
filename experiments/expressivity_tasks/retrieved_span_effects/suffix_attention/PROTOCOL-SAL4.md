@@ -87,3 +87,21 @@ card-s; the operator's extended window (the "99-year lease" of
 with retained notes; the probe opens and scores exactly once; the
 SAL-3 stage machinery (gate, witness-retry, stale-freeze cleanup,
 archive-less seals) carries over.
+
+## Convention correction (validated on the real index, 2026-11-28)
+
+The anchor table's `query_offset` is the 0-based window-frame position
+where the seed **starts**; the seed spans the target bytes
+`qo..qo+mlen-1` themselves. The retrieval slot therefore carries **only
+the continuation** (the archive's next K bytes after the matched span,
+from a foreign document, boundary-truncated) — the seed bytes are never
+placed in the slot, so the slot cannot leak the target bytes. The
+anchor's continuation is assigned to the sub-window containing
+`qo+mlen`, where its predictive value begins.
+
+Validated live on a real probe document (125 anchors retained, 3
+self-excluded): the seed content equals the frame slice at
+`frame[qo:qo+mlen]` for every anchor; every continuation is non-empty
+and from a foreign document; a repeated serve reproduces the anchor
+table byte-exactly. Receipt:
+`receipts/sal4-anchor-validation.json`.
