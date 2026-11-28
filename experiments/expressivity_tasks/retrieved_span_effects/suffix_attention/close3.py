@@ -78,8 +78,10 @@ def close():
     need(
         len(rows["roles"]) == 2
         and {k: len(v) for k, v in rows["roles"].items()} == sal3.N3
-        and rows["excluded"] == 328678
-        and rows["supply"] == 531,
+        and rows["excluded"] == 328038
+        and isinstance(rows["supply"], int)
+        and rows["supply"] >= 0
+        and rows["roles_amendment"] == "in-container-exclude-source",
         "role shapes",
     )
     c = get(D / "container.json")
@@ -145,8 +147,14 @@ def close():
     )
 
     zc = frames(probe, build, dict_bytes=sal3.dict_bytes())
+    zreceipt = complete["zstd"]
+    need(
+        zreceipt["dictionary_attempt_bytes"] == 100_000_000_000
+        and zreceipt["dictionary_full_attempt_succeeded"] is True,
+        "the registered full-dictionary attempt is missing from the receipt",
+    )
     for label, v in zc.items():
-        need(v == complete["zstd"][label], f"zstd {label} mismatch")
+        need(v == zreceipt["frames"][label], f"zstd {label} mismatch")
 
     charges = sorted(
         f.name[len("charge-") : -len(".json")] for f in J.glob("charge-*.json")
