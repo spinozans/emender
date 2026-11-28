@@ -33,6 +33,8 @@ from ..language_compression.routes import TOKENIZER
 from .ladder import MAX_DEPTH, _pack, CountIndex, cover, moment_statistics
 from .settings import ARMS
 
+SAL4_SLOT = 0  # retrieval-slot bytes prefixed to the input (SAL-4 rebind)
+
 ALPHA = 256
 CORE_CAP = 256
 LEAF = 128
@@ -41,8 +43,10 @@ LEAF = 128
 class SalLM(nn.Module):
     """Host width 128, four blocks; reader width 64 for every arm."""
 
-    def __init__(self, seed, host=128, width=64, time=64, rank=32):
+    def __init__(self, seed, host=128, width=64, time=None, rank=32):
         super().__init__()
+        if time is None:
+            time = 64 + SAL4_SLOT
         torch.manual_seed(seed)
         self.tokenizer = TOKENIZER
         self.vocab = ALPHA
@@ -223,6 +227,10 @@ class SalLM(nn.Module):
         )
         read = acc / z[:, None]
         logits = self.lm(x + self.out(read))
+        if batch.get("target_index") is not None:
+            # the SAL-4 layout: loss is taken only on the target positions
+            # (the retrieval slot is context-only)
+            return F.cross_entropy(logits[batch["target_index"]], y, reduction="none")
         return F.cross_entropy(logits, y, reduction="none")
 
 
