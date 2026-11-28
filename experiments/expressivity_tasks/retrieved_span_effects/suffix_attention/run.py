@@ -416,7 +416,7 @@ def main():
         )
         pack = SalPack(
             None,
-            SalLM(SEEDS[0]),
+            SalLM(SEEDS[0], time=64),  # the pack carries the target geometry
             batch=BATCH,
             bank=False,
             rows=int(c["rows"]),

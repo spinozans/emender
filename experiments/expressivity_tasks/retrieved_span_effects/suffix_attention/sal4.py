@@ -67,6 +67,8 @@ def rebind():
     sal_run.CONTRASTS = (("content", "local"),)
     sal_model.ARMS = ARMS4
     sal_model.SAL4_SLOT = SLOT
+    sal_run.bind_all = bind_all
+    sal_run.DICT_BYTES = sal3.dict_bytes()
     return sal_data, sal_run, sal_gate
 
 
@@ -306,19 +308,18 @@ def pack_slots(role):
     per_sw = {}
     for j, (wid, qo, cdoc, coff, mlen, mult) in enumerate(rows.tolist()):
         # qo is the 0-based frame position where the seed starts; the seed
-        # spans target bytes qo..qo+mlen-1 (they are never placed in the
-        # slot); the continuation is relevant from qo+mlen on
+        # spans target bytes qo..qo+mlen-1 (never placed in the slot); the
+        # continuation is relevant from qo+mlen on
         if wid >= N4[role] or qo < 0:
             continue
         sw = wid * 64 + min((qo + mlen) // 64, 63)
         per_sw.setdefault(sw, []).append(j)
     for sw, js in per_sw.items():
-        # deterministic order: (query_offset, corpus_offset); packed
+        # deterministic order (query_offset, corpus_offset), packed
         # back-to-front so the nearest content sits adjacent to the targets
-        for j in sorted(js, key=lambda j: (rows[j][1], rows[j][3])):
-            L = int(lens[j])
-            if L > int(slot_len[sw]) + L - SLOT:
-                L = SLOT - int(slot_len[sw])
+        for j in sorted(js, key=lambda q: (rows[q][1], rows[q][3])):
+            room = SLOT - int(slot_len[sw])
+            L = min(int(lens[j]), room)
             if L <= 0:
                 break
             pos = SLOT - int(slot_len[sw]) - L
@@ -327,71 +328,139 @@ def pack_slots(role):
     return slots, slot_len
 
 
-def bind_all(pack, role, shuffle):
-    """The SAL-4 batch binding: the 576-layout (slot + targets), no m/h."""
-    import time as _t
-    import torch
-
-    t0 = _t.perf_counter()
+def _slot_arrays(role, slots, pack):
+    """The 576-layout batch arrays: slot bytes + target bytes, remapped."""
     x = np.load(DATA4 / (role + ".npy"), allow_pickle=False)
-    slots, slot_len = pack_slots(role)
+    need(
+        x.dtype == np.uint8 and x.shape[0] == N4[role] and x.shape[1] == 4097,
+        "role bytes",
+    )
     NW = N4[role] * 64
-    ids = np.zeros((NW, SLOT + 64), np.int64)
-    targets = np.zeros((NW, 64), np.int64)
-    target_index = np.zeros((NW, 64), np.int64)
+    W = SLOT + 64
+    ids = np.zeros((NW, W), np.int64)
     for d in range(N4[role]):
         for q in range(64):
             j = d * 64 + q
             ids[j, :SLOT] = slots[j]
             ids[j, SLOT:] = x[d, 1 + q * 64 : 1 + q * 64 + 64]
-            targets[j] = x[d, 1 + q * 64 : 1 + q * 64 + 64]
-            target_index[j] = np.arange(SLOT, SLOT + 64)
-    # the local-pair advice geometry, re-indexed into the 576 layout
+    # the pack's target-geometry pair arrays, remapped: position p in the
+    # 64-layout window j -> 512 + j*512 + p in the 576 layout
     lr = np.asarray(pack.local_rows, np.int64)
     po = np.asarray(pack.pair_owner, np.int64)
     pr = np.asarray(pack.pair_row, np.int64)
-    batches = []
+    shift = 512 * (1 + lr // 64)
+    lr5 = lr + shift
+    po5 = po + 512 * (1 + po // 64)
+    return ids, lr5, po5, pr
+
+
+def bind_role(role, jobs=96):
+    """The off-card binding: seeds serve, self-exclusion, slots, npz seal."""
+    rebind()
+    qualified()
+    sal_settings.cpu()
+    verify_tools()
+    if role == "probe":
+        need(
+            (DATA4 / "probe-opened").exists()
+            and sal3.get(JOB4 / "freeze-ack.json")["frozen_sha"]
+            == sha(JOB4 / "frozen.json"),
+            "probe binding before witnessed freeze",
+        )
+    from .model import SalLM, SalPack
+
+    c = sal3.get(DATA4 / "container.json")
+    pack = SalPack(None, SalLM(0, time=64), batch=16, bank=False, rows=int(c["rows"]))
+    work = DATA4 / f"passes-{role}"
+    work.mkdir(mode=0o700, exist_ok=True)
+    w = work / "windows.jsonl"
+    if not w.is_file():
+        _windows_file(role, w)
+    atsv = work / "anchors.tsv"
+    abin = DATA4 / f"anchors-{role}.npy"
+    if not abin.is_file():
+        anchor_pass(role, w, atsv, abin)
+    else:
+        r = sal3.get(Path(str(abin) + ".json"))
+        need(r["anchors_sha"] == sha(abin), "sealed anchor receipt mismatch")
+    slots, slot_len = pack_slots(role)
+    ids, lr5, po5, pr = _slot_arrays(role, slots, pack)
+    NW = N4[role] * 64
     B = 16
+    W = SLOT + 64
+    zs = {}
     for b in range(NW // B):
         sl = slice(b * B, (b + 1) * B)
-        bi_ids = ids[sl].reshape(-1)
-        bi_t = targets[sl].reshape(-1)
-        bi_ti = target_index[sl] + (np.arange(B)[:, None] * (SLOT + 64)).repeat(64)
-        bi_lr = lr + (np.arange(B)[:, None] * (SLOT + 64)).repeat(64)
+        bi = ids[sl]
+        zs[f"b{b}_ids"] = bi
+        zs[f"b{b}_targets"] = bi[:, SLOT:]
+        ti = np.arange(SLOT, W)[None, :] + (np.arange(B)[:, None] * W)
+        zs[f"b{b}_target_index"] = ti
+        zs[f"b{b}_local_succ"] = bi[:, SLOT + 1 :]
+        zs[f"b{b}_slot_len"] = slot_len[sl]
+    zs["local_rows"] = lr5
+    zs["pair_owner"] = po5
+    zs["pair_row"] = pr
+    zpath = DATA4 / f"bound-{role}.npz"
+    need(not zpath.exists(), "bound batches already exist")
+    np.savez(zpath, **zs)
+    rec = sal3.get(Path(str(abin) + ".json"))
+    sal3.put(
+        DATA4 / f"bound-{role}.json",
+        dict(
+            batches=NW // B,
+            batches_sha=sha(zpath),
+            rows_sha=sha(DATA4 / "rows.json"),
+            targets=N4[role] * 4096,
+            anchors=rec["anchors"],
+            self_excluded=rec["self_excluded"],
+            slot_bytes=int(slot_len.sum()),
+            binary_sha256=sal3.XSA_SHA_FULL,
+        ),
+    )
+    print(
+        f"{role} bound: {NW // B} batches, {int(slot_len.sum())} slot bytes sealed",
+        flush=True,
+    )
+
+
+def bind_all(pack, role, shuffle):
+    """The stage-side loader: the sealed 576-layout batches under receipts."""
+    import time as _t
+    import torch
+
+    t0 = _t.perf_counter()
+    r = sal3.get(DATA4 / f"bound-{role}.json")
+    z = np.load(DATA4 / f"bound-{role}.npz", allow_pickle=False)
+    need(sha(DATA4 / f"bound-{role}.npz") == r["batches_sha"], "unbound batches")
+    need(r["rows_sha"] == sha(DATA4 / "rows.json"), "role cache changed")
+    n = r["batches"]
+    B = 16
+    batches = []
+    for i in range(n):
+        ids = torch.as_tensor(z[f"b{i}_ids"], dtype=torch.long)
         batches.append(
             dict(
-                ids=torch.as_tensor(bi_ids, dtype=torch.long),
-                targets=torch.as_tensor(bi_t, dtype=torch.long),
-                target_index=torch.as_tensor(bi_ti.reshape(-1), dtype=torch.long),
+                ids=ids.reshape(-1),
+                targets=torch.as_tensor(z[f"b{i}_targets"], dtype=torch.long).reshape(
+                    -1
+                ),
+                target_index=torch.as_tensor(
+                    z[f"b{i}_target_index"], dtype=torch.long
+                ).reshape(-1),
                 spans=pack.spans,
                 lengths=torch.tensor([SLOT + 64] * B),
                 rows=pack.rows,
-                local_rows=torch.as_tensor(bi_lr.reshape(-1), dtype=torch.long),
+                local_rows=torch.as_tensor(z["local_rows"], dtype=torch.long),
                 local_succ=torch.as_tensor(
-                    np.repeat(
-                        np.asarray(
-                            [
-                                x[d, 1 + q * 64 + i]
-                                for d in range(N4[role])
-                                for q in range(64)
-                                for i in range(63)
-                            ],
-                            np.int64,
-                        ).reshape(NW, 63)[sl],
-                        1,
-                    ),
-                    dtype=torch.long,
-                ),
-                pair_owner=torch.as_tensor(
-                    (po.reshape(B, -1) + (np.arange(B)[:, None] * (SLOT + 64))).reshape(
-                        -1
-                    ),
-                    dtype=torch.long,
-                ),
-                pair_row=torch.as_tensor(pr, dtype=torch.long),
-                slot_len=torch.as_tensor(slot_len[sl], dtype=torch.long),
+                    z[f"b{i}_local_succ"], dtype=torch.long
+                ).reshape(-1),
+                pair_owner=torch.as_tensor(z["pair_owner"], dtype=torch.long),
+                pair_row=torch.as_tensor(z["pair_row"], dtype=torch.long),
+                slot_len=torch.as_tensor(z[f"b{i}_slot_len"], dtype=torch.long),
             )
         )
+    x = np.load(DATA4 / (role + ".npy"), allow_pickle=False)
     return (
         x,
         batches,
@@ -406,13 +475,42 @@ def bind_all(pack, role, shuffle):
 
 def main():
     which = sys.argv[1] if len(sys.argv) > 1 else None
-    which = sys.argv[1] if len(sys.argv) > 1 else None
     if which == "reserve":
         reserve()
+    elif which == "bind-fit":
+        bind_role("fit")
+    elif which == "bind-probe":
+        bind_role("probe")
+    elif which == "probe":
+        extract("probe")
     elif which == "verify-tools":
         print(verify_tools())
+    elif which in ("spawn", "prelease", "check", "watch", "monitor"):
+        rebind()
+        _gate_cli(sys.argv[1:])
     else:
         raise ValueError("unknown action")
+
+
+def _gate_cli(argv):
+    action, args = argv[0], argv[1:]
+    os.umask(0o077)
+    if action == "spawn":
+        sal_gate.spawn(args[0], int(args[1]), args[2], args[3:] or None)
+    elif action == "prelease":
+        cap, deadline = sal_gate.prelease(args[0], args[1], args[2])
+        print(cap, deadline)
+    elif action == "check":
+        print(sal_gate.admission(args[0], int(args[1])))
+    elif action == "watch":
+        try:
+            sal_gate.observe()
+        except BaseException as exc:
+            stage = sal3.get(JOB4 / "admission.json")["stage"]
+            (JOB4 / f"watch-failure-{stage}").write_text(repr(exc))
+            raise
+    elif action == "monitor":
+        sal_gate.monitor(args[0])
 
 
 if __name__ == "__main__":
