@@ -92,7 +92,7 @@ def rebind():
     sal_run.N = N3
     sal_run.PROBE_ENTRY = __package__ + ".sal3"
     sal_run.BIND_ENTRY = (__package__ + ".sal3", "bind-probe")
-    sal_run.DICT_BYTES = dict_bytes
+    sal_run.DICT_BYTES = dict_bytes()
     return sal_data, sal_run, sal_gate
 
 
