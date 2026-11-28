@@ -50,7 +50,7 @@ def main():
     lease_identity()
     a = get(JOB / "admission.json")
     stage = a["stage"]
-    arms = tuple(a["arms"])
+    arms = tuple(a.get("arms", sal_gate.ARMS))
     units = 0
 
     def tick(label):
