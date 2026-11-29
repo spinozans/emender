@@ -511,7 +511,8 @@ def main():
             quality=quality,
         ),
     )
-    await_ack(JOB, "watch-ack-run")
+    # the observer acks the stage it actually watched, not a fixed name
+    await_ack(JOB, f"watch-ack-{stage}")
 
 
 if __name__ == "__main__":
