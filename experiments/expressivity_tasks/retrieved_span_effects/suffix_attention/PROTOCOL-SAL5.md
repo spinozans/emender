@@ -198,3 +198,37 @@ chunk (alignment PASS), so the four arms are compared at identical positions.
 
 The sealed host weights are unchanged; this amendment fixes only which
 positions the *scorer* records.
+
+## Amendment 4 (registered before the test role is scored)
+
+**The consultation is a DEPTH LADDER with backoff — this is C14's mechanism
+and the SAL-5 first version omitted it.**
+
+`xsa consult` answers exactly one context length and has no backoff
+("no backoff, no second context length"), and `--left` is a *flag*, not a
+windows-file field. A single deep pass therefore consults an almost empty
+index. Measured on the `cal` role (524,288 positions, spine cut at the
+document base, position-self-excluded), support width > 0 at:
+
+| spine depth | positions with support |
+|---|---|
+| 1024 | **6.88 %** |
+| 32 | 23.29 % |
+| 16 | 75.74 % |
+| 8 | 98.40 % |
+| 4 | 100.00 % |
+
+`test` (not yet scored): 24.36 / 76.52 / 98.45 / 99.99 %.
+
+SAL-5 now serves the ladder `DEPTHS = (1024, 32, 16, 8, 4)` for both roles and
+**telescopes**: at each position the deepest depth with nonempty support is
+used, and the position abstains only when the whole ladder is empty. The gate
+features are that depth's `confidence`, the *log1p of the depth actually used*
+(C14's log1p-context) and `log1p(width)`.
+
+This single omission is the likely explanation for the whole SAL series'
+small effects: at a fixed deep spine the index is empty at ~93 % of positions,
+so there was nothing to consult and no gate could have helped.
+
+Every pass is receipted per depth (`consult-<role>-d<d>.json`), and the census
+above is sealed in `complete.json`.

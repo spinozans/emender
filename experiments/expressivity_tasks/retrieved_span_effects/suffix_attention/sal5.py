@@ -43,7 +43,11 @@ for d in (R5, DATA5, DEV5):
 
 N5 = {"fit": 512, "cal": 128, "test": 128}
 SALT = "sal5-in-container-v1:"
-SPINE = 1024  # C14's consultation context budget
+SPINE = 1024  # the deepest consultation spine (C14's context budget)
+# C14 consulted a DEPTH LADDER with backoff: when the deep context has no
+# occurrence, a shorter one does. One deep pass alone is empty at 93 % of
+# positions (measured on cal: support width > 0 at 6.88 %).
+DEPTHS = (SPINE, 32, 16, 8, 4)
 POSITIONS = 4096  # target positions per document
 SEEDS5 = (5751, 5752)
 CTX = 2048  # host causal context window (>= SPINE)
@@ -190,10 +194,10 @@ def doc_bytes(row, n):
     return buf
 
 
-def windows(role, path=None):
-    """One declared window per document: positions 1..POSITIONS, spine SPINE."""
+def windows(role, path=None, d=SPINE):
+    """One declared window per document: positions 1..POSITIONS, spine d."""
     _, starts = sal3.doc_starts()
-    path = Path(path or DEV5 / f"windows-{role}.jsonl")
+    path = Path(path or DEV5 / f"windows-{role}-d{d}.jsonl")
     lines = []
     for row in _load(role):
         i = bisect.bisect_left(starts, row["offset"])
@@ -210,7 +214,7 @@ def windows(role, path=None):
                     base=row["offset"],
                     start=1,
                     len=POSITIONS,
-                    left=SPINE,
+                    left=d,
                 )
             )
         )
@@ -222,24 +226,67 @@ def windows(role, path=None):
     return path
 
 
-def consult(role, jobs=96):
+def consult_pass(role, d, tag, windows, out, jobs=96, exclude=True):
+    """One consult pass at spine depth d (--left is a FLAG, not a field)."""
+    out = str(out)
+    windows = str(windows)
+    need(not Path(out).exists(), "consult output already exists")
+    args = [
+        str(sal3.XSA),
+        "consult",
+        "--container",
+        str(sal3.CONTAINER),
+        "--corpus",
+        str(sal3.CORPUS),
+        "--windows",
+        windows,
+        "--output",
+        out,
+        "--left",
+        str(d),
+        "--rss-gb",
+        "8",
+        "-j",
+        str(jobs),
+    ]
+    if exclude:
+        args.append("--exclude-source")
+    p = subprocess.run(args, cwd=ROOT, capture_output=True, text=True)
+    need(p.returncode == 0, f"consult {tag} d={d} failed: {p.stdout[-800:]}")
+    jtext = Path(out + ".journal").read_text()
+    open_line = [ln for ln in jtext.splitlines() if ln.startswith("CONSULT_OPEN")]
+    need(len(open_line) == 1, "missing CONSULT_OPEN")
+    need(
+        ("exclude_source=1" in open_line[0]) == exclude,
+        "position-self exclusion state mismatch in the journal",
+    )
+    need(
+        f"left_default={d}" in open_line[0],
+        f"spine depth not honoured in the journal: {open_line[0][:200]}",
+    )
+    done = [ln for ln in jtext.splitlines() if "CONSULT_DONE" in ln]
+    need(len(done) == 1, "missing CONSULT_DONE")
+    return dict(kv.split("=", 1) for kv in done[0].split()[1:] if "=" in kv)
+
+
+def consult(role, d=SPINE, jobs=96):
     """The per-position consultation pass (every byte, position-self-excluded)."""
-    w = DEV5 / f"windows-{role}.jsonl"
+    w = DEV5 / f"windows-{role}-d{d}.jsonl"
     if not w.exists():
-        windows(role, w)
-    out = DATA5 / f"consult-{role}.rows"
+        windows(role, w, d=d)
+    out = DATA5 / f"consult-{role}-d{d}.rows"
     if out.exists():
-        r = get(DATA5 / f"consult-{role}.json")
+        r = get(DATA5 / f"consult-{role}-d{d}.json")
         need(r["rows_sha"] == sha(out), "sealed consult rows mismatch")
         return out
-    facts = sal3.consult_pass(role, SPINE, f"sal5-{role}", w, out, jobs=jobs)
+    facts = consult_pass(role, d, f"sal5-{role}-d{d}", w, out, jobs=jobs)
     put(
-        DATA5 / f"consult-{role}.json",
+        DATA5 / f"consult-{role}-d{d}.json",
         dict(
             rows_sha=sha(out),
             windows_sha=sha(w),
             facts=facts,
-            spine=SPINE,
+            spine=d,
             positions=POSITIONS,
             exclude_source=True,
             binary_sha256=sal3.XSA_SHA_FULL,
@@ -389,12 +436,42 @@ def host_logprobs(net, role, dev, chunk=4):
     return out
 
 
+def telescope(role):
+    """C14's backoff: per position, the DEEPEST ladder depth with support.
+
+    A position whose deepest spine has no occurrence falls back to the next
+    shorter one, and only abstains when the whole ladder is empty. Returns
+    (hist, width, eof, depth_used, exact, per_depth_support).
+    """
+    n = N5[role]
+    hist = np.zeros((n, POSITIONS, 256), np.float32)
+    width = np.zeros((n, POSITIONS), np.int64)
+    eof = np.zeros((n, POSITIONS), np.int64)
+    used = np.zeros((n, POSITIONS), np.int64)
+    exact = np.zeros((n, POSITIONS), bool)
+    census = {}
+    for d in DEPTHS:
+        h, w, e, _c, ex = consult_arrays(role, d)
+        census[str(d)] = dict(support=int((w > 0).sum()))
+        take = (w > 0) & (width == 0) & ex
+        hist[take] = h[take]
+        width[take] = w[take]
+        eof[take] = e[take]
+        used[take] = d
+        exact[take] = True
+    need(
+        census[str(DEPTHS[0])]["support"] > 0,
+        "the deepest spine answers nothing at all",
+    )
+    return hist, width, eof, used, exact, census
+
+
 # ------------------------------------------------------- consultation arm
 
 
-def consult_arrays(role):
-    """(hist, width, eof, ctxlen, flags) per (doc, position), row order."""
-    rows = sal3.read_rows(DATA5 / f"consult-{role}.rows")
+def consult_arrays(role, d=SPINE):
+    """(hist, width, eof, ctxlen, exact) per (doc, position), row order."""
+    rows = sal3.read_rows(DATA5 / f"consult-{role}-d{d}.rows")
     n = N5[role]
     need(len(rows) == n * POSITIONS, f"consult rows {len(rows)}")
     hist = np.zeros((n, POSITIONS, 256), np.float32)
@@ -449,38 +526,46 @@ def gate_features(hist, width, eof, ctx):
     )
 
 
-def fit_gate(seed, cal, cal_lp_host, cal_lp_cons, cal_ok, cal_t):
-    """Logistic gate on calibration only; minimises the cal mixture NLL."""
-    X = torch.as_tensor(cal.reshape(-1, 3), dtype=torch.float32)
-    m = torch.as_tensor(
-        np.take_along_axis(cal_lp_host, cal_t[..., None], -1).squeeze(-1).reshape(-1),
-        dtype=torch.float32,
-    )
-    cvals = np.take_along_axis(cal_lp_cons, cal_t[..., None], -1).squeeze(-1)
-    ok = torch.as_tensor(cal_ok.reshape(-1) & ~np.isnan(cvals.reshape(-1)))
-    m, cvals = (
-        m[ok],
-        torch.as_tensor(cvals.reshape(-1)[ok.numpy()], dtype=torch.float32),
-    )
-    X = X[ok]
-    mu, sd = X.mean(0), X.std(0) + 1e-6
-    Xn = (X - mu) / sd
-    w = torch.zeros(3, requires_grad=True)
-    b = torch.zeros(1, requires_grad=True)
-    opt = torch.optim.LBFGS([w, b], lr=0.5, max_iter=200, line_search_fn="strong_wolfe")
+def fit_gate(seed, feats, host_lp, cons_lp, ok, t, steps=600, lr=0.05):
+    """Logistic gate on CALIBRATION only, minimising the cal mixture NLL.
 
-    def closure():
-        opt.zero_grad()
+    Standardised features, Adam on four parameters, and an explicit finite
+    guard: a non-finite objective falls back to the grid optimum rather than
+    sealing a NaN weight.
+    """
+    m = np.take_along_axis(host_lp, t[..., None], -1).squeeze(-1)
+    c = np.take_along_axis(cons_lp, t[..., None], -1).squeeze(-1)
+    sel = ok & np.isfinite(m) & np.isfinite(c)
+    need(sel.sum() > 1000, "too few calibration positions with support")
+    X = feats[sel]
+    mu, sd = X.mean(0), X.std(0) + 1e-6
+    Xn = torch.as_tensor((X - mu) / sd, dtype=torch.float32)
+    mt = torch.as_tensor(m[sel], dtype=torch.float32)
+    ct = torch.as_tensor(c[sel], dtype=torch.float32)
+
+    def objective(w, b):
         lam = torch.sigmoid(Xn @ w + b)
         mix = torch.logaddexp(
-            m + torch.log1p(-lam + 1e-12), cvals + torch.log(lam + 1e-12)
+            mt + torch.log1p(-lam + 1e-12), ct + torch.log(lam + 1e-12)
         )
-        loss = -mix.mean()
-        loss.backward()
-        return loss
+        return -mix.mean()
 
-    opt.step(closure)
-    return dict(w=w.detach().numpy(), b=float(b.detach()), mu=mu.numpy(), sd=sd.numpy())
+    w = torch.zeros(3, requires_grad=True)
+    b = torch.zeros(1, requires_grad=True)
+    opt = torch.optim.Adam([w, b], lr=lr)
+    with torch.no_grad():
+        best = (float(objective(w, b)), np.zeros(3), 0.0)
+    for _ in range(steps):
+        opt.zero_grad()
+        loss = objective(w, b)
+        if not torch.isfinite(loss):
+            break
+        loss.backward()
+        opt.step()
+        if float(loss) < best[0]:
+            best = (float(loss), w.detach().numpy().copy(), float(b.detach()))
+    need(np.isfinite(best[1]).all() and np.isfinite(best[2]), "gate fit not finite")
+    return dict(w=best[1], b=best[2], mu=mu, sd=sd, cal_nll=best[0])
 
 
 def gate_lam(g, feats):
