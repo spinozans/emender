@@ -519,6 +519,7 @@ def prepare():
 
 def main():
     which = sys.argv[1] if len(sys.argv) > 1 else None
+    rebind()  # every action runs on the SAL-4 campaign paths
     if which == "reserve":
         reserve()
     elif which == "prepare":
