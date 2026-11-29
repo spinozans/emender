@@ -429,10 +429,13 @@ def main():
             bank=any(a.startswith("order2") for a in a.get("arms", STAGE2_ARMS)),
             counts=counts,
         )
+    rescore = stage.startswith("rescore")
     # each stage owns its freeze cycle from a clean state: a previous
-    # stage's frozen.json would fail the witness on the stale qualified ref
-    for stale in ("frozen.json", "freeze-ack.json"):
-        (JOB / stale).unlink(missing_ok=True)
+    # stage's frozen.json would fail the witness on the stale qualified ref.
+    # A rescore stage does NOT: it rescues an existing witnessed freeze.
+    if not rescore:
+        for stale in ("frozen.json", "freeze-ack.json"):
+            (JOB / stale).unlink(missing_ok=True)
     frozen_ok = (
         (JOB / "frozen.json").exists()
         and (JOB / "freeze-ack.json").exists()
@@ -449,7 +452,6 @@ def main():
         tick("fit batches bound")
         fits(fit_batches, pack.index, tick, ref, dev=dev, arms=arms)
         del fit_batches
-    rescore = stage.startswith("rescore")
     if not rescore:
         env = dict(os.environ, CUDA_VISIBLE_DEVICES="")
         env.pop("GPU_LEASE_HELD", None)
