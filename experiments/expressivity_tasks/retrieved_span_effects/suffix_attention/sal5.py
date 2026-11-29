@@ -335,31 +335,52 @@ def train_host(seed, steps=2048, batch=8, lr=3e-4):
     return net
 
 
-def host_logprobs(net, role, dev):
+def _eval_windows(role):
+    """(inputs, targets, doc, first recorded position, count) per chunk.
+
+    For chunk a the model reads up to CTX bytes ending at a+STRIDE and its
+    LAST `count` outputs are the positions a+1 .. a+count, each with the full
+    causal context the geometry declares.
+    """
+    out = []
+    for di, row in enumerate(_load(role)):
+        b = np.frombuffer(doc_bytes(row, POSITIONS + 1), np.uint8).astype(np.int64)
+        for a in range(0, POSITIONS, STRIDE):
+            lo = max(0, a - (CTX - STRIDE))
+            hi = min(POSITIONS + 1, a + STRIDE + 1)
+            inp = b[lo : hi - 1]
+            tgt = b[lo + 1 : hi]
+            n = hi - 1 - a
+            need(len(inp) == len(tgt) and n > 0, "eval window geometry")
+            out.append((inp, tgt, di, a + 1, n))
+    return out
+
+
+def host_logprobs(net, role, dev, chunk=4):
     """Per-position model log-probs, aligned to (doc, position 1..POSITIONS)."""
     net.eval()
     n = N5[role]
     out = np.full((n, POSITIONS, 256), np.nan, np.float32)
     done = np.zeros((n, POSITIONS), bool)
+    batch = []
+
+    def flush(batch):
+        L = max(len(z[0]) for z in batch)
+        xb = np.zeros((len(batch), L), np.int64)
+        for j, z in enumerate(batch):
+            xb[j, L - len(z[0]) :] = z[0]
+        x = torch.as_tensor(xb, device=dev)
+        lp = net.logprobs(x).cpu().numpy()
+        for j, z in enumerate(batch):
+            _, _, di, first, m = z
+            sl = lp[j, L - m : L]
+            out[di, first - 1 : first - 1 + m] = sl
+            done[di, first - 1 : first - 1 + m] = True
+
     with torch.no_grad():
-        batch = []
-        for x, y, di, first, m in _dense_windows(role):
-
-            def flush(batch):
-                L = min(len(z[0]) for z in batch)
-                xb = torch.as_tensor(np.stack([z[0][-L:] for z in batch]), device=dev)
-                lp = net.logprobs(xb)[:, -L:].cpu().numpy()
-                for j, z in enumerate(batch):
-                    Lz = len(z[0])
-                    sl = lp[j, Lz - L : Lz]  # this window's own outputs
-                    for t in range(m):
-                        pos = z[3] + t
-                        if pos <= POSITIONS:
-                            out[z[2], pos - 1] = sl[Lz - m + t]
-                            done[z[2], pos - 1] = True
-
-            batch.append((x, y, di, first, m))
-            if len(batch) == 4:
+        for z in _eval_windows(role):
+            batch.append(z)
+            if len(batch) == chunk:
                 flush(batch)
                 batch = []
         if batch:
