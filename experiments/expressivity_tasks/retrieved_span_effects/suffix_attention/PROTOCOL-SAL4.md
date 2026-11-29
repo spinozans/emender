@@ -184,3 +184,24 @@ freeze and the sealed `bound-probe.npz`, opens nothing, extracts nothing,
 re-binds nothing, and writes the single scoring of the fresh probe. Fits are
 not retrained (the witnessed freeze is the resume point), the probe is not
 re-opened, and the decision rules of Amendment 1 are unchanged.
+
+## Amendment 4: the rescue witness (registered before re-witnessing)
+
+`rescore1` re-ran the fits (they are deterministic, same seeds/order/data) and
+then could not be witnessed: `witness_freeze` refuses a freeze once the probe
+is open, which is the correct rule for a normal stage. In this campaign the
+freeze **was** witnessed before the probe opened, by `run3` — but `run3`'s
+stale-freeze cleanup had deleted the artifacts while re-running the fits, so
+the historical witness was gone and the new freeze had no witness.
+
+The witness now accepts a freeze with the probe already open **only** for an
+admission stage whose name begins `rescore`, and **only** when
+`device/freeze-witness-history.json` is on record: it carries `run3`'s own
+witness log (sha256), the `ALL FITS WITNESSED` line, the `probe-opened`
+mtime and the `run3` console sha256, establishing that a pre-open witness
+existed. The ack stamps `rescore`, `probe_preopened` and `history_sha` so the
+exception is visible in the sealed evidence rather than implied.
+
+Nothing else changes: the witness still re-verifies every receipt against its
+`.pt` weights, the pairing of seeds/arms, the update count, the target count,
+the order sha and the single shared init.

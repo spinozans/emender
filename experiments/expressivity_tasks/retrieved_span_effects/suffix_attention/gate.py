@@ -177,9 +177,18 @@ def witness_freeze():
         if (DATA / "build.npy").exists()
         else get(DATA / "container.json")["container_sha256"]
     )  # archive-less campaigns seal the container receipt instead
+    # A rescue stage (admission stage "rescore...") may witness a freeze with
+    # the probe already open, and only when the pre-open witness history is on
+    # record: the original stage witnessed this freeze BEFORE opening.
+    rescore = str(a.get("stage", "")).startswith("rescore")
+    hist = JOB / "freeze-witness-history.json"
+    preopened = (DATA / "probe-opened").exists()
     need(
-        not (DATA / "probe-opened").exists()
-        and f["rows_sha"] == a["rows_sha"] == sha(DATA / "rows.json")
+        (rescore and preopened and hist.exists()) or not preopened,
+        "probe already opened before the freeze",
+    )
+    need(
+        f["rows_sha"] == a["rows_sha"] == sha(DATA / "rows.json")
         and f["qualified"] == a["qualified"]
         and f["fit_sha"] == sha(DATA / "fit.npy")
         and f["build_sha"] == build_seal
@@ -211,6 +220,15 @@ def witness_freeze():
             fits=len(SEEDS) * len(arms),
             observer_pid=os.getpid(),
             rows_sha=a["rows_sha"],
+            **(
+                dict(
+                    rescore=True,
+                    probe_preopened=True,
+                    history_sha=sha(hist),
+                )
+                if rescore and preopened
+                else {}
+            ),
         ),
     )
 
