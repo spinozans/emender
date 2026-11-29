@@ -1,0 +1,145 @@
+# PROTOCOL SAL-5 — replication of X43/C14 consultation at 100 GB
+
+**Registered before any measurement.** No role is drawn, no byte of any new
+role is read, no gate is fit, until this file is committed.
+
+## Why this experiment exists
+
+X43's out-of-index evaluation (`x43_fork_resolved/RESULT_P100_OUT_OF_INDEX.md`)
+measured, on 515,134 targets beyond byte 100 GB:
+
+| arm | NLL (nats/byte) |
+|---|---|
+| `emender_consulted_off` | 2.352 |
+| `emender_consulted_on` | **1.279** |
+| paired gain | **1.073 nats/byte** |
+
+The mechanism that produced it, from `PREREGISTRATION_C14_BYTE.md`, had three
+parts, all of them load-bearing:
+
+1. **A consultation at every position** — the index's full next-byte branch
+   distribution (all counts + EOF) for that exact left context.
+2. **A trained gate** — "confidence / log1p-context / log1p-support",
+   fit on calibration, frozen before final test.
+3. **Exact walk on deterministic support** — a context with nonempty
+   single-byte support is *copied*, not softened; empty support abstains.
+
+The SAL series has never run those three together. SAL-1/SAL-2 measured an
+in-RAM ratio axis with no consultation at all. SAL-3 gave the transport counts
+to the model as **one ungated softmax source** — no gate, no exact walk — and
+found +0.00209 bpb (null). SAL-4 served a **static 512-byte prefix slot per 64
+targets** — no per-position consultation, no gate, no exact walk — and found
++0.00768 bpb (positive but ~2 % of the zstd-dictionary copy channel's 0.388 bpb
+on the same bytes).
+
+So SAL-3 and SAL-4 are measurements of X43 **minus its actuators**, not
+replications of it. This protocol is the replication.
+
+## The claim under test
+
+> On documents the archive contains, position-self-excluded, per-position
+> consultation with a calibration-fitted gate and the exact singleton walk
+> reduces bits per byte relative to the same host without consultation.
+
+**Frequency is every byte.** One consultation per target position, no stride,
+no sampling. This is affordable because the interval is maintained by rank
+arithmetic per position (measured `xsa consult`: 3,472-5,218 positions/s on
+this container, i.e. ~200-290 µs per byte). The expensive interface is
+`xsa seeds`, whose cost is a *locate* per reported occurrence (~4,900 LF
+steps); consultation needs no locate, so per-byte service is the cheap path.
+Maintaining the suffix-automaton node incrementally along the stream
+(extend-by-byte, then suffix links) is the intended index-side optimisation
+and does not change anything measured here.
+
+## Roles — fresh, document-disjoint, in-container
+
+Drawn from the container registry, excluding **every** role of SAL-3 and SAL-4
+(fit and probe of each), and excluding calibration/test overlap by
+construction:
+
+| role | documents | use |
+|---|---|---|
+| `fit` | 512 | host training only |
+| `cal` | 128 | gate fitting only |
+| `test` | 128 | scoring only, opened after the gate is frozen |
+
+Split by document; no document appears in two roles. Salt:
+`sal5-in-container-v1:`, rank-minimum (the campaign's standard role rule),
+deduplication by first occurrence. Every access carries the X3-verified
+`--exclude-source` position-self exclusion.
+
+## Target positions
+
+For every document of `cal` and `test`, every position with
+`1 <= depth_in_doc <= 4096` contributes one target: the byte at that position,
+predicted from the left context cut at the document base (≤1024 bytes), with
+the position's own occurrence excluded. Targets are the bytes; no packing, no
+crossing of document boundaries, vocabulary 256.
+
+## Consultation payload
+
+`xsa consult --container … --corpus … --windows … --output … --exclude-source`,
+v3 rows: per position `hist` (256 counts), `width`, `eof`, `ctxlen`, flags.
+Rows whose `boundary_exact` bit is clear are refused (fail closed), exactly as
+the SAL-3 transport qualification requires. The pass is receipted with its
+journal and row-file sha.
+
+## Host
+
+The SAL-3/C14 byte model (`SalLM`), 2 seeds (5751, 5752), 2048 updates on the
+`fit` role, identical geometry and order across arms, TF32 off, CPU-side data.
+The host is trained **before** any `cal` or `test` byte exists.
+
+## Arms (scored on identical `test` targets)
+
+| arm | definition |
+|---|---|
+| `dense` | host only |
+| `consult` | consultation alone: `hist` normalised over bytes, `eof` as END mass, order-0 from the index, no host |
+| `gated` | mixture `(1-λ)·p_host + λ·p_consult`, `λ` from the gate below |
+| `gated_x` | `gated` plus the **exact singleton walk**: positions with nonempty single-byte support (`width > 0`, exactly one byte with count > 0, `eof == 0`) are copied at that byte; positions with empty support (`width == 0`) abstain to the gate's mixture |
+
+### The gate (fit on `cal` only, then frozen)
+
+Three features per position, exactly C14's family: `confidence = max_count/width`,
+`log1p(ctxlen)`, `log1p(width)`. A logistic weight `λ = σ(w·x + b)` with
+`w` (3) and `b` fit by minimising `cal` NLL of the mixture, on the **host's own
+calibration NLL**, with `w`, `b` sealed as a receipt (sha) before any `test`
+byte is read. The gate is fit twice, once per seed, against that seed's host.
+
+## Decision rule (fixed now)
+
+`gated_x − dense` on `test`, per seed, with a paired bootstrap CI over
+documents:
+
+* **REPLICATED** — CI excludes zero, both seeds agree in sign, and the gain is
+  at least 0.05 bits/byte.
+* **WEAK** — CI excludes zero, both seeds agree, gain < 0.05 bits/byte.
+* **NOT REPLICATED** — otherwise (CI spans zero, or seeds disagree).
+
+The X43 magnitude (1.073 nats/byte ≈ 1.55 bits/byte) is reported for
+comparison but is **not** the bar: X43 was one seed with no CI, on a different
+host and a different index composition, and its own document flags that the
+in-region/out-of-index difference is operational rather than identified. The
+bar here is a directional, CI-clear, two-seed replication on document-disjoint
+in-container text.
+
+Strata reported with exact denominators: total; **singleton support**
+(the exact-walk stratum); **fork** (`width > 1`); **empty support**
+(`width == 0`, the abstain stratum); nonempty-zero-target.
+
+## Honest controls
+
+* `consult` alone is reported, so a gain that is fully explained by the index
+  without the host is visible.
+* `gated` without the exact walk isolates the walk's contribution.
+* zstd-3 plain and zstd-3 + full-100 GB dictionary on the same test bytes, as
+  in SAL-4, so the copy-channel reference is on the page next to the model's.
+
+## Budget and discipline
+
+Cap 3,000 card-s (consult and gate fitting are CPU; the GPU only trains the
+hosts and scores). Staged leases on GPUs 0/1, no automatic retry, every stage
+root-caused and receipted, charges from sealed lease evidence. The `test` role
+is opened once, after the gate receipt exists, and scored once. Failure
+continues under a new stage name; nothing is silently retried.
