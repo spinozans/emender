@@ -17,7 +17,7 @@ import torch
 from ..window import ROOT, descendant, fields, get, need, put
 from . import sal4
 from .model import SalLM, SalPack
-from .run import BATCH, bind_all, frames, summarize
+from .run import BATCH, frames, summarize
 from . import run as sal_run
 from . import gate as sal_gate
 from . import settings as sal_settings
@@ -90,8 +90,9 @@ def main():
         bank=False,
         rows=int(c["rows"]),
     )
-    _, fit_batches, fit_setup = bind_all(pack, "fit", True)
-    x, probe_batches, probe_setup = bind_all(pack, "probe", False)
+    # the SAL-4 576-layout loader, rebound onto the run module by sal4.rebind
+    _, fit_batches, fit_setup = sal_run.bind_all(pack, "fit", True)
+    x, probe_batches, probe_setup = sal_run.bind_all(pack, "probe", False)
     need(
         fit_setup["batches"] == 2048
         and fit_setup["real_targets"] == sal_gate.N["fit"] * 4096
