@@ -143,3 +143,32 @@ hosts and scores). Staged leases on GPUs 0/1, no automatic retry, every stage
 root-caused and receipted, charges from sealed lease evidence. The `test` role
 is opened once, after the gate receipt exists, and scored once. Failure
 continues under a new stage name; nothing is silently retried.
+
+## Amendment 1 (registered before any role was drawn)
+
+**Host.** The host is a compact causal byte transformer implemented in
+`sal5.py` (`Host`): 128 wide, 4 pre-norm attention blocks, learned positions,
+causal context ≤ 2048 bytes (`CTX=2048`, `STRIDE=1024`), trained on the fit
+role only, 2048 updates, AdamW 3e-4, two seeds (5751, 5752), identical order.
+It is **not** `SalLM`. Reason: the arms mix host and consultation *per
+position*, which needs each position's model distribution; `SalLM`'s interface
+is coupled to the SAL-3/4 pack (per-window m/h tensors and a 64-target
+layout), and reconstructing per-position model probabilities through it would
+add a second, unrelated source of error to the thing being measured.
+
+This is a deviation from the registered text and is recorded as one. It does
+not touch the mechanism under test: the gate mixes two distributions and the
+exact walk copies deterministic support, both of which are host-agnostic. All
+cross-arm comparisons are within this host, so the contrast remains paired.
+
+**Consultation spine** is 1024 bytes (C14's budget), cut at the document base;
+the host's causal context is independent of it and is never given the
+consultation.
+
+**The gate** is fit by L-BFGS on the calibration split against the mixture
+NLL, per seed, over the three registered features standardised on
+calibration; the fitted weights are sealed with their sha before the test
+marker is touched.
+
+**Strata** are computed from the consultation rows only (support width, EOF),
+never from the test targets, so stratum membership cannot leak a label.
