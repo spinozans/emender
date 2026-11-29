@@ -481,7 +481,16 @@ def main():
             fit_setup=fit_setup,
             probe_setup=probe_setup,
             stage=stage,
-            archive=dict(documents=N["build"], rows=pack.rows, leaf=128),
+            archive=(
+                dict(documents=N["build"], rows=pack.rows, leaf=128)
+                if "build" in N
+                else dict(
+                    documents=16_119_767,
+                    rows=pack.rows,
+                    container_sha256=get(DATA / "container.json")["container_sha256"],
+                    text_bytes=100_000_000_000,
+                )
+            ),
             frozen_sha=sha(JOB / "frozen.json"),
             rows_sha=sha(DATA / "rows.json"),
             data_sha={k: sha(DATA / (k + ".npy")) for k in N},
