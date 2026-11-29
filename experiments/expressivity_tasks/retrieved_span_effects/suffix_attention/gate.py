@@ -99,9 +99,10 @@ def admission(stage, cap):
         ledger=spent,
         deadline=CAMPAIGN_END,
         rows_sha=r["rows"],
-        # SAL-3's archive seal is the container receipt (no in-RAM build)
-        build_seal=r["build"] if "build" in r else r["container"],
-        fit_seal=r["fit"],
+        # SAL-3's archive seal is the container receipt (no in-RAM build);
+        # SAL-5 declares only the role seal and seals the rest per stage
+        build_seal=r.get("build") or r.get("container"),
+        fit_seal=r.get("fit"),
         allowlist="0,1",
         automatic_retry=False,
     )
