@@ -63,11 +63,12 @@ def main():
     tick("leased device verified")
     dev = torch.device("cuda")
     for role in ("cal", "test"):
-        need(
-            sha(DATA / f"consult-{role}.rows")
-            == get(DATA / f"consult-{role}.json")["rows_sha"],
-            f"unsealed consult rows for {role}",
-        )
+        for d in sal5.DEPTHS:
+            need(
+                sha(DATA / f"consult-{role}-d{d}.rows")
+                == get(DATA / f"consult-{role}-d{d}.json")["rows_sha"],
+                f"unsealed consult rows for {role} at depth {d}",
+            )
 
     # 1. hosts, one per seed, trained on the fit role only
     hosts = {}
@@ -107,9 +108,11 @@ def main():
     tick("hosts sealed")
 
     # 2. per-position model distributions on cal (the gate's fitting data)
-    cal_hist, cal_width, cal_eof, cal_ctx, cal_exact = sal5.consult_arrays("cal")
+    cal_hist, cal_width, cal_eof, cal_used, cal_exact, cal_census = sal5.telescope(
+        "cal"
+    )
     cal_t = sal5.targets("cal")
-    cal_feats = sal5.gate_features(cal_hist, cal_width, cal_eof, cal_ctx)
+    cal_feats = sal5.gate_features(cal_hist, cal_width, cal_eof, cal_used)
     cons_lp, cons_ok = sal5.consult_logprobs(cal_hist, cal_width, cal_eof)
     gates = {}
     for seed in sal5.SEEDS5:
@@ -124,12 +127,15 @@ def main():
                 for k, g in gates.items()
             },
             fitted_on="cal",
-            cal_rows_sha=sha(DATA / "consult-cal.rows"),
+            cal_rows_sha={
+                str(d): sha(DATA / f"consult-cal-d{d}.rows") for d in sal5.DEPTHS
+            },
+            ladder=list(sal5.DEPTHS),
             features=["confidence", "log1p_ctxlen", "log1p_width"],
             test_opened=False,
         ),
     )
-    del cal_hist, cal_width, cal_eof, cal_ctx, cal_feats, cons_lp
+    del cal_hist, cal_width, cal_eof, cal_used, cal_feats, cons_lp
     tick("gate sealed before the test role exists")
 
     # 3. open the test role, once
@@ -142,14 +148,14 @@ def main():
     tick("test role opened once, after the gate seal")
 
     # 4. score every arm on the test role
-    hist, width, eof, ctx, exact = sal5.consult_arrays("test")
+    hist, width, eof, used, exact, census = sal5.telescope("test")
     t = sal5.targets("test")
     _, t_ok = sal5.consult_logprobs(hist, width, eof, exact)
     st = sal5.strata(hist, width, eof, t_ok)
     losses = {}
     for seed in sal5.SEEDS5:
         lp = sal5.host_logprobs(hosts[seed], "test", dev)
-        arms, _ = sal5.arms_for(lp, hist, width, eof, ctx, t, gates[seed], exact)
+        arms, _ = sal5.arms_for(lp, hist, width, eof, used, t, gates[seed], exact)
         for arm, bits in arms.items():
             losses[f"{seed}.{arm}"] = bits
         tick(f"scored seed {seed} on test")
@@ -188,8 +194,11 @@ def main():
             zstd=zstd_price,
             rows_sha=sha(DATA / "rows.json"),
             consult={
-                role: get(DATA / f"consult-{role}.json") for role in ("cal", "test")
+                role: get(DATA / f"consult-{role}-d{d}.json")
+                for role in ("cal", "test")
+                for d in sal5.DEPTHS
             },
+            ladder=dict(depths=list(sal5.DEPTHS), cal=cal_census, test=census),
             scores_sha=sha(JOB / "document-losses.npz"),
         ),
     )
