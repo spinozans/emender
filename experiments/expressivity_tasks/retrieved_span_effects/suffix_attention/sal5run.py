@@ -10,6 +10,7 @@ next phase runs, so a failure leaves an exact resume point:
   5. zstd baselines on the same test bytes       -> complete.json + meter
 """
 
+import hashlib
 import json
 import os
 
@@ -98,11 +99,11 @@ def main():
         )
         hosts[seed] = net.eval()
         tick(f"trained host {seed}")
-    hosts_sha = sha(
+    hosts_sha = hashlib.sha256(
         json.dumps(
             [get(JOB / f"host.{s}.json") for s in sal5.SEEDS5], sort_keys=True
         ).encode()
-    )
+    ).hexdigest()
     tick("hosts sealed")
 
     # 2. per-position model distributions on cal (the gate's fitting data)
