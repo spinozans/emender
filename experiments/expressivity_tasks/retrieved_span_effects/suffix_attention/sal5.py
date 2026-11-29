@@ -388,15 +388,19 @@ def consult_arrays(role):
         eof[d, p] = r["eof"]
         ctx[d, p] = r["ctxlen"]
         flags[d, p] = r["flags"]
-    need(not (flags & 16).any(), "boundary-unaware consultation row refused")
-    return hist, width, eof, ctx, flags
+    # fail closed: a boundary-UNAWARE (bit 4) answer is never used. Those
+    # positions abstain from consultation; the host still answers them.
+    exact = (flags & 16) == 0
+    return hist, width, eof, ctx, exact
 
 
-def consult_logprobs(hist, width, eof):
+def consult_logprobs(hist, width, eof, exact=None):
     """p_consult over bytes; END mass is (counts + eof) normalised."""
     den = hist.sum(-1) + eof
     out = np.full(hist.shape, np.nan, np.float32)
     ok = (width > 0) & (den > 0)
+    if exact is not None:
+        ok = ok & exact
     out[ok] = np.log(np.maximum(hist[ok], 1e-12) / den[ok][:, None])
     return out, ok
 
@@ -472,9 +476,9 @@ def _bits(lp, t):
     return -v / np.log(2.0)
 
 
-def arms_for(host_lp, hist, width, eof, ctx, t, g=None):
+def arms_for(host_lp, hist, width, eof, ctx, t, g=None, exact=None):
     """Every arm's per-position bits; NaN where an arm abstains."""
-    cons_lp, ok = consult_logprobs(hist, width, eof)
+    cons_lp, ok = consult_logprobs(hist, width, eof, exact)
     out = dict(dense=_bits(host_lp, t))
     out["consult"] = np.where(ok, _bits(cons_lp, t), np.nan)
     if g is not None:
@@ -576,10 +580,6 @@ def main():
     if which in ("spawn", "prelease", "check", "watch"):
         return _gate_cli(sys.argv[1:])
     raise ValueError(f"unknown action {which}")
-
-
-if __name__ == "__main__":
-    main()
 
 
 # ------------------------------------------------------- campaign plumbing
@@ -705,3 +705,7 @@ def _gate_cli(argv):
         g.observe()
     else:
         raise ValueError(action)
+
+
+if __name__ == "__main__":
+    main()

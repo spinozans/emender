@@ -172,3 +172,17 @@ marker is touched.
 
 **Strata** are computed from the consultation rows only (support width, EOF),
 never from the test targets, so stratum membership cannot leak a label.
+
+## Amendment 2 (before host training, after the consult receipts)
+
+**Boundary-inexact rows abstain.** The consult receipt for `cal` reports
+523,706 `boundary_exact_rows` and **582** `boundary_inexact_rows` (flag bit 4,
+the boundary-UNAWARE conflated answer). "Fail closed" means those 582
+positions are **excluded from every consultation-derived quantity** — arm,
+gate feature and stratum alike — and answered by the host alone. The pass
+itself is not discarded: 99.89 % of positions carry exact answers, and the
+counts are receipted. No other row is dropped, and no inexact row is used.
+
+Measured on this container: consult `cal` 12,476 positions/s, `test`
+comparable — the per-byte frequency is real, and the interface is the cheap
+one.

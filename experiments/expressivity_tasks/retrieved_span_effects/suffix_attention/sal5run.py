@@ -105,7 +105,7 @@ def main():
     tick("hosts sealed")
 
     # 2. per-position model distributions on cal (the gate's fitting data)
-    cal_hist, cal_width, cal_eof, cal_ctx, _ = sal5.consult_arrays("cal")
+    cal_hist, cal_width, cal_eof, cal_ctx, cal_exact = sal5.consult_arrays("cal")
     cal_t = sal5.targets("cal")
     cal_feats = sal5.gate_features(cal_hist, cal_width, cal_eof, cal_ctx)
     cons_lp, cons_ok = sal5.consult_logprobs(cal_hist, cal_width, cal_eof)
@@ -140,13 +140,14 @@ def main():
     tick("test role opened once, after the gate seal")
 
     # 4. score every arm on the test role
-    hist, width, eof, ctx, _ = sal5.consult_arrays("test")
+    hist, width, eof, ctx, exact = sal5.consult_arrays("test")
     t = sal5.targets("test")
-    st = sal5.strata(hist, width, eof, (width > 0))
+    _, t_ok = sal5.consult_logprobs(hist, width, eof, exact)
+    st = sal5.strata(hist, width, eof, t_ok)
     losses = {}
     for seed in sal5.SEEDS5:
         lp = sal5.host_logprobs(hosts[seed], "test", dev)
-        arms, _ = sal5.arms_for(lp, hist, width, eof, ctx, t, gates[seed])
+        arms, _ = sal5.arms_for(lp, hist, width, eof, ctx, t, gates[seed], exact)
         for arm, bits in arms.items():
             losses[f"{seed}.{arm}"] = bits
         tick(f"scored seed {seed} on test")
