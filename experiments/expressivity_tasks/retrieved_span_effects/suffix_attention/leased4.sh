@@ -12,7 +12,7 @@ modname=$(cat "$d/module")
 for _ in {1..100}; do [[ -f $d/owner.json ]] && grep -q '^PPid:[[:space:]]*1$' /proc/$$/status && break; sleep .1; done
 grep -q '^PPid:[[:space:]]*1$' /proc/$$/status
 start=$(awk '{sub(/.*\) /, ""); print $20}' /proc/$$/stat)
-read -r cap deadline < <(CUDA_VISIBLE_DEVICES='' "$py" -m "$mod.sal3" prelease "$stage" "$$" "$start")
+read -r cap deadline < <(CUDA_VISIBLE_DEVICES='' "$py" -m "$mod.sal4" prelease "$stage" "$$" "$start")
 export GPU_LEASE_VISIBLE=0,1 GPU_LEASE_HB_INTERVAL=2 GPU_LEASE_DIR="$PWD/.wg/gpu_leases" CUDA_DEVICE_ORDER=PCI_BUS_ID
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 PYTHONUNBUFFERED=1 CUBLAS_WORKSPACE_CONFIG=:4096:8 NVIDIA_TF32_OVERRIDE=0
 unset CUDA_VISIBLE_DEVICES TRITON_INTERPRET PYTHONOPTIMIZE
