@@ -106,18 +106,32 @@ and from a foreign document; a repeated serve reproduces the anchor
 table byte-exactly. Receipt:
 `receipts/sal4-anchor-validation.json`.
 
-## Serving-rate note (do not regress to the slow path)
+## Serving-rate note (measured; do not confuse the two interfaces)
 
-The seeds/mem content channel has TWO invocation forms. The windows-file
-form (`--windows FILE`) re-opens and cold-walks per call: measured
-**13-18 positions/s** even at `-j 96` (the locate phase does not
-parallelize) — ~29 s per 4096-byte window. The framed serve form
-(`--serve -j N`, or consult's transport) holds the index open and streams:
-**thousands of windows per second** (the same warm path that measured
-53k-350k positions/s for consult in SAL-3). Any future binding or serving
-work uses the serve form. The windows-file form is for one-off probes and
-oracle spot-checks only. If a plan quotes ~10-20 positions/s as the
-channel's rate, it is quoting the cold path: stop and re-read this.
+`xsa` has TWO serving interfaces with completely different cost profiles.
+They are NOT interchangeable, and mixing up their rates has already cost
+this campaign time.
+
+* **Node / pair interface — `xsa consult` (the SAL-3 transport).** Resident,
+  answers per-position pair tables (m/h payloads, counts, byte histograms).
+  Measured in SAL-3's passes: **3,472-5,218 positions/s**. This is the fast
+  path, and it carries COUNTS, not content.
+* **Locate / chain interface — `xsa seeds` (SAL-4 anchors).** Reports the
+  actual corpus positions of recurring substrings. Every reported occurrence
+  costs a locate: **~4,900 LF steps per seeded position**, measured
+  `locate_ms=37,158` of `44,275` for a 2-window serve run. Throughput is
+  **locate-bound**: ~23 positions/s at `-j 8`, ~10 s per 4096-byte window at
+  `-j 96` (~15-20 min for a 128-window role).
+
+`--serve` removes the ONE-TIME cold open (audit + m15 resolve, ~27 s per
+invocation) and nothing else. It does **not** make `seeds` fast: the locate
+per occurrence dominates. A bind that needs content positions pays the
+locate cost; a bind that needs counts uses consult.
+
+Consequence for design: content at thousands/s requires content to live in
+the index's node payloads (the registered moment-payload follow-up), not to
+be re-located per query. Do not plan a campaign on the assumption that
+`seeds --serve` is a thousands/s channel.
 
 ## Amendment 2: probe supersession (registered before opening)
 
