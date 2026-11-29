@@ -118,3 +118,38 @@ parallelize) — ~29 s per 4096-byte window. The framed serve form
 work uses the serve form. The windows-file form is for one-off probes and
 oracle spot-checks only. If a plan quotes ~10-20 positions/s as the
 channel's rate, it is quoting the cold path: stop and re-read this.
+
+## Amendment 2: probe supersession (registered before opening)
+
+The stage `run`/`run2` fits closed and were sealed, but the probe bind used an
+**invalid layout**: the 576-layout packed each target byte as its own input at
+the same position (no shift), so the sealed losses (0.0023 bpb local, 0.0024
+content) measure a copy task, not compression. That attempt is receipted as
+**consumed-invalid** in `data/probe-amendment.json` and is NOT a result.
+
+What stands: the fit roles, the extracted bytes, the served anchors and the
+packed slots are unchanged and correct — only the packing shift was wrong.
+
+The amendment, applied before any new probe byte is read:
+
+* The consumed probe role (128 documents) stays in `rows.json` inside the
+  supersession receipt and is never reused at another offset.
+* 128 **fresh** probe documents are drawn from the same in-container supply
+  (registry-excluded of SAL-3's 640 roles, of the fit role, and of the
+  consumed probe), rank-minimum under the distinct salt
+  `sal4-probe2-in-container-v1:`.
+* The FIT role rows and bytes are untouched; `fit.json` and `bound-fit.json`
+  keep their `array_sha`/`batches_sha` and take only the amended `rows.json`
+  sha.
+* The fit slots are re-packed from the sealed anchors with the corrected
+  one-byte shift (inputs are the bytes BEFORE each target).
+* Decision rules, arms, geometry, K_CONT, slot width and the probe size are
+  unchanged from Amendment 1. The probe is opened once, bound once, scored
+  once.
+
+## Computation of the probe anchors: the served path
+
+Probe anchors are served through the **resident** forms (`--serve` framed
+stream, or one resident `--windows` process): the container is audited and
+m15 resolved once, then windows are answered back to back. The per-invocation
+cold walk is not used for role-scale binds (see the serving-rate note above).

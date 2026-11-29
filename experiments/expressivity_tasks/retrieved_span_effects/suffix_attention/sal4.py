@@ -10,6 +10,7 @@ retrieval — thousands of windows/s. The --windows file form is a cold
 walk at ~15 positions/s; see the protocol's serving-rate note.
 """
 
+import hashlib
 import json
 import os
 import subprocess
@@ -525,6 +526,115 @@ def prepare():
     print("SAL-4 FIT bound; PROBE locked.", flush=True)
 
 
+def reprobe():
+    """PROBE SUPERSESSION (registered in the protocol before opening).
+
+    The consumed probe role was scored on an invalid binding (the unshifted
+    copy task); its bytes stay receipted as consumed-invalid. This draws 128
+    FRESH documents from the supply under a distinct salt and replaces only
+    the probe role. The FIT role rows and bytes are untouched: fit.json and
+    bound-fit.json keep their array_sha/batches_sha and take the amended
+    rows.json sha, which is the only seal that changes.
+    """
+    rebind()
+    qualified()
+    sal_settings.cpu()
+    r = sal3.get(DATA4 / "rows.json")
+    need(r["roles_amendment"] == "in-container-exclude-source", "roles amendment")
+    am = DATA4 / "probe-amendment.json"
+    need(not am.exists(), "probe already superseded")
+    consumed = sorted({row["sha256"] for row in r["roles"]["probe"]})
+    sal3.put(
+        am,
+        dict(
+            superseded_rows_sha=sal3.get(DATA4 / "reservation.json")["rows_sha"],
+            reason=(
+                "the probe role was consumed on an invalid binding: the "
+                "576-layout fed each target byte as its own input (no shift), "
+                "so the sealed 0.002 bpb losses measure a copy task"
+            ),
+            consumed=len(consumed),
+            consumed_sha=hashlib.sha256(
+                "\n".join(consumed).encode("ascii")
+            ).hexdigest(),
+            salt="sal4-probe2-in-container-v1:",
+            qualified=sal3.get(DATA4 / "reservation.json")["qualified"],
+        ),
+    )
+    sal3_rows = sal3.get(sal3.DATA3 / "rows.json")
+    ex4 = {
+        row["sha256"] for role in ("fit", "probe") for row in sal3_rows["roles"][role]
+    }
+    used = {row["sha256"] for row in r["roles"]["fit"]} | set(consumed)
+    reg = DATA4 / "container-registry.jsonl"
+    by_hash = {}
+    for ln in reg.read_text().splitlines():
+        d = json.loads(ln)
+        by_hash.setdefault(d["sha256"], d)
+    from ...x49_live_trace_memory import panels
+
+    eligible = []
+    for hh, d in by_hash.items():
+        if (
+            d["length"] > 4096
+            and hh not in ex4
+            and hh not in used
+            and {0: "calibration", 1: "final_test"}.get(int(hh, 16) % 100, "train")
+            == "train"
+        ):
+            eligible.append(
+                (
+                    panels.digest(
+                        ("sal4-probe2-in-container-v1:" + hh).encode("ascii")
+                    ),
+                    d,
+                )
+            )
+    eligible.sort(key=lambda x: x[0])
+    fresh = [dict(d, start=0, split="train") for _, d in eligible[: N4["probe"]]]
+    need(len(fresh) == N4["probe"], "in-container supply exhausted")
+    for row in fresh:
+        need(
+            row["offset"] + row["length"] <= 100_000_000_000,
+            "outside the container",
+        )
+    r["roles"]["probe"] = fresh
+    r["probe_amendment"] = sha(am)
+    r["probe_salt"] = "sal4-probe2-in-container-v1:"
+    sal3.put(DATA4 / "rows.json", r)
+    res = sal3.get(DATA4 / "reservation.json")
+    res["rows_sha"] = sha(DATA4 / "rows.json")
+    res["probe_amendment"] = sha(am)
+    sal3.put(DATA4 / "reservation.json", res)
+    for name in ("fit.json",):
+        q = sal3.get(DATA4 / name)
+        q["rows_sha"] = res["rows_sha"]
+        q["rows_amendment"] = sha(am)
+        sal3.put(DATA4 / name, q)
+    for f in (
+        "probe.npy",
+        "probe.json",
+        "anchors-probe.npy",
+        "anchors-probe.npy.json",
+        "bound-probe.npz",
+        "bound-probe.json",
+        "probe-opened",
+    ):
+        fp = DATA4 / f
+        if fp.exists():
+            fp.unlink()
+    pp = DATA4 / "passes-probe"
+    if pp.is_dir():
+        for f in sorted(pp.iterdir()):
+            f.unlink()
+        pp.rmdir()
+    print(
+        f"PROBE SUPERSEDED: {len(fresh)} fresh docs; supply remaining "
+        f"{len(eligible) - len(fresh)}",
+        flush=True,
+    )
+
+
 def main():
     which = sys.argv[1] if len(sys.argv) > 1 else None
     rebind()  # every action runs on the SAL-4 campaign paths
@@ -538,6 +648,8 @@ def main():
         bind_role("probe")
     elif which == "probe":
         extract("probe")
+    elif which == "reprobe":
+        reprobe()
     elif which == "verify-tools":
         print(verify_tools())
     elif which in ("spawn", "prelease", "check", "watch", "monitor"):
