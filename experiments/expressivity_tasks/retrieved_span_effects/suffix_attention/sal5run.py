@@ -16,7 +16,8 @@ import os
 import numpy as np
 import torch
 
-from ..window import ROOT, descendant, fields, get, need, put, sha
+from ..window import ROOT, descendant, fields, get, need, put
+from .sal5 import sha
 from . import sal5
 from . import gate as sal_gate
 
