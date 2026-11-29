@@ -338,11 +338,15 @@ def _slot_arrays(role, slots, pack):
     NW = N4[role] * 64
     W = SLOT + 64
     ids = np.zeros((NW, W), np.int64)
+    targets = np.zeros((NW, 64), np.int64)
     for d in range(N4[role]):
         for q in range(64):
             j = d * 64 + q
             ids[j, :SLOT] = slots[j]
-            ids[j, SLOT:] = x[d, 1 + q * 64 : 1 + q * 64 + 64]
+            # the one-byte shift (SAL-3's convention): the input at position
+            # p is the byte BEFORE target p — never the target itself
+            ids[j, SLOT:] = x[d, q * 64 : q * 64 + 64]
+            targets[j] = x[d, 1 + q * 64 : 1 + q * 64 + 64]
     # the pack's target-geometry pair arrays, remapped: position p in the
     # 64-layout window j -> 512 + j*512 + p in the 576 layout
     lr = np.asarray(pack.local_rows, np.int64)
@@ -351,7 +355,7 @@ def _slot_arrays(role, slots, pack):
     shift = 512 * (1 + lr // 64)
     lr5 = lr + shift
     po5 = po + 512 * (1 + po // 64)
-    return ids, lr5, po5, pr
+    return ids, targets, lr5, po5, pr
 
 
 def bind_role(role, jobs=96):
@@ -384,7 +388,7 @@ def bind_role(role, jobs=96):
         r = sal3.get(Path(str(abin) + ".json"))
         need(r["anchors_sha"] == sha(abin), "sealed anchor receipt mismatch")
     slots, slot_len = pack_slots(role)
-    ids, lr5, po5, pr = _slot_arrays(role, slots, pack)
+    ids, targets, lr5, po5, pr = _slot_arrays(role, slots, pack)
     NW = N4[role] * 64
     B = 16
     W = SLOT + 64
@@ -393,7 +397,7 @@ def bind_role(role, jobs=96):
         sl = slice(b * B, (b + 1) * B)
         bi = ids[sl]
         zs[f"b{b}_ids"] = bi
-        zs[f"b{b}_targets"] = bi[:, SLOT:]
+        zs[f"b{b}_targets"] = targets[sl]
         ti = np.arange(SLOT, W)[None, :] + (np.arange(B)[:, None] * W)
         zs[f"b{b}_target_index"] = ti
         zs[f"b{b}_local_succ"] = bi[:, SLOT + 1 :]
