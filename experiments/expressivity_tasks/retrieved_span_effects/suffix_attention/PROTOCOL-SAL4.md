@@ -105,3 +105,16 @@ self-excluded): the seed content equals the frame slice at
 and from a foreign document; a repeated serve reproduces the anchor
 table byte-exactly. Receipt:
 `receipts/sal4-anchor-validation.json`.
+
+## Serving-rate note (do not regress to the slow path)
+
+The seeds/mem content channel has TWO invocation forms. The windows-file
+form (`--windows FILE`) re-opens and cold-walks per call: measured
+**13-18 positions/s** even at `-j 96` (the locate phase does not
+parallelize) — ~29 s per 4096-byte window. The framed serve form
+(`--serve -j N`, or consult's transport) holds the index open and streams:
+**thousands of windows per second** (the same warm path that measured
+53k-350k positions/s for consult in SAL-3). Any future binding or serving
+work uses the serve form. The windows-file form is for one-off probes and
+oracle spot-checks only. If a plan quotes ~10-20 positions/s as the
+channel's rate, it is quoting the cold path: stop and re-read this.
