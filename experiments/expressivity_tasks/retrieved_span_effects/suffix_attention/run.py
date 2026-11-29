@@ -449,23 +449,29 @@ def main():
         tick("fit batches bound")
         fits(fit_batches, pack.index, tick, ref, dev=dev, arms=arms)
         del fit_batches
-    env = dict(os.environ, CUDA_VISIBLE_DEVICES="")
-    env.pop("GPU_LEASE_HELD", None)
-    subprocess.run(
-        [sys.executable, "-m", PROBE_ENTRY, "probe"],
-        cwd=ROOT,
-        env=env,
-        check=True,
-    )
-    if BIND_ENTRY is not None:
+    rescore = stage.startswith("rescore")
+    if not rescore:
+        env = dict(os.environ, CUDA_VISIBLE_DEVICES="")
+        env.pop("GPU_LEASE_HELD", None)
         subprocess.run(
-            [sys.executable, "-m", *BIND_ENTRY],
+            [sys.executable, "-m", PROBE_ENTRY, "probe"],
             cwd=ROOT,
             env=env,
             check=True,
         )
+        if BIND_ENTRY is not None:
+            subprocess.run(
+                [sys.executable, "-m", *BIND_ENTRY],
+                cwd=ROOT,
+                env=env,
+                check=True,
+            )
     x, probe_batches, probe_setup = bind_all(pack, "probe", False)
-    tick("locked probe opened after witnessed freeze")
+    tick(
+        "sealed probe reused for its single scoring"
+        if rescore
+        else "locked probe opened after witnessed freeze"
+    )
     losses, clocks = score(probe_batches, pack.index, tick, dev=dev, arms=arms)
     quality = summarize(losses, arms)
     zstd_price = frames(x, build, dict_bytes=DICT_BYTES)

@@ -167,3 +167,20 @@ Probe anchors are served through the **resident** forms (`--serve` framed
 stream, or one resident `--windows` process): the container is audited and
 m15 resolved once, then windows are answered back to back. The per-invocation
 cold walk is not used for role-scale binds (see the serving-rate note above).
+
+## Amendment 3: the rescore stage (registered before scoring)
+
+Stage `run3` closed all four fits, wrote the witnessed freeze, extracted and
+bound the fresh probe through the corrected shift-fixed layout, and reached
+`score(...)` — then died creating `document-losses.npz`, because run2's
+invalid file still occupied the name. **No scoring of the fresh probe
+occurred**: the exclusive-create failed before any number was written.
+
+The invalid file is quarantined as `device/document-losses-invalid-run2.npz`
+with its sha and reason receipted; it is not a result.
+
+A `rescore` stage completes the already-open probe: it loads the witnessed
+freeze and the sealed `bound-probe.npz`, opens nothing, extracts nothing,
+re-binds nothing, and writes the single scoring of the fresh probe. Fits are
+not retrained (the witnessed freeze is the resume point), the probe is not
+re-opened, and the decision rules of Amendment 1 are unchanged.

@@ -64,7 +64,16 @@ def admission(stage, cap):
         "insufficient campaign window remaining",
     )
     r = get(DATA / "ready.json")
-    if stage.startswith("seal"):
+    if stage.startswith("rescore"):
+        # A rescue stage: the witnessed freeze and the single sealed probe
+        # already exist; this scores that probe once. It opens nothing.
+        need(
+            (DATA / "probe-opened").exists()
+            and (JOB / "frozen.json").exists()
+            and (JOB / "freeze-ack.json").exists(),
+            "rescore stage requires the sealed probe and the witnessed freeze",
+        )
+    elif stage.startswith("seal"):
         need(
             (DATA / "probe-opened").exists()
             and (JOB / "frozen.json").exists()
