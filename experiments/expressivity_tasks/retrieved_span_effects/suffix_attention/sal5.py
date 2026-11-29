@@ -544,10 +544,10 @@ def fit_gate(seed, feats, host_lp, cons_lp, ok, t, steps=600, lr=0.05):
     ct = torch.as_tensor(c[sel], dtype=torch.float32)
 
     def objective(w, b):
-        lam = torch.sigmoid(Xn @ w + b)
-        mix = torch.logaddexp(
-            mt + torch.log1p(-lam + 1e-12), ct + torch.log(lam + 1e-12)
-        )
+        # clamp: in float32 sigmoid saturates at exactly 1.0, where log1p(-lam)
+        # has an infinite derivative and the fit NaNs out
+        lam = torch.clamp(torch.sigmoid(Xn @ w + b), 1e-6, 1 - 1e-6)
+        mix = torch.logaddexp(mt + torch.log1p(-lam), ct + torch.log(lam))
         return -mix.mean()
 
     w = torch.zeros(3, requires_grad=True)
@@ -562,7 +562,7 @@ def fit_gate(seed, feats, host_lp, cons_lp, ok, t, steps=600, lr=0.05):
             break
         loss.backward()
         opt.step()
-        if float(loss) < best[0]:
+        if float(loss.detach()) < best[0]:
             best = (float(loss), w.detach().numpy().copy(), float(b.detach()))
     need(np.isfinite(best[1]).all() and np.isfinite(best[2]), "gate fit not finite")
     return dict(w=best[1], b=best[2], mu=mu, sd=sd, cal_nll=best[0])
