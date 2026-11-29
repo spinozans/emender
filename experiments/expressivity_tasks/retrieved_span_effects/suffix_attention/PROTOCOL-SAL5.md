@@ -186,3 +186,15 @@ counts are receipted. No other row is dropped, and no inexact row is used.
 Measured on this container: consult `cal` 12,476 positions/s, `test`
 comparable — the per-byte frequency is real, and the interface is the cheap
 one.
+
+## Amendment 3 (before any test byte is scored)
+
+**Evaluation alignment.** Each document is scored in `STRIDE=1024` chunks; for
+chunk starting at position `a` the model reads up to `CTX=2048` bytes ending at
+`a+1024` and its **last 1024 outputs** are the positions `a+1 … a+1024`, each
+carrying the causal context the geometry declares. A CPU check asserts that the
+target recorded at position `p` is byte `b[p]` for every document and every
+chunk (alignment PASS), so the four arms are compared at identical positions.
+
+The sealed host weights are unchanged; this amendment fixes only which
+positions the *scorer* records.
