@@ -4,6 +4,10 @@ The copy channel head-to-head where the count law was null: per role
 document, adaptive exact-match anchors are served by the pinned binary's
 seeds mode, self-excluded, and bound as per-sub-window retrieval slots
 prefixed to the host's input (PROTOCOL-SAL4.md).
+
+RATE WARNING: use the framed serve form (--serve -j N) for any bulk
+retrieval — thousands of windows/s. The --windows file form is a cold
+walk at ~15 positions/s; see the protocol's serving-rate note.
 """
 
 import json
