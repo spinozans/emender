@@ -127,12 +127,21 @@ def spawn(stage, cap, module, arms=None):
             )
 
     campaign = (
-        "sal3"
-        if module.startswith("sal3")
-        else ("sal2" if module.startswith("sal2") else None)
+        "sal4"
+        if module.startswith("sal4")
+        else (
+            "sal3"
+            if module.startswith("sal3")
+            else ("sal2" if module.startswith("sal2") else None)
+        )
     )
-    script = {None: "leased.sh", "sal2": "leased2.sh", "sal3": "leased3.sh"}[campaign]
-    entry = {None: "gate", "sal2": "sal2", "sal3": "sal3"}[campaign]
+    script = {
+        None: "leased.sh",
+        "sal2": "leased2.sh",
+        "sal3": "leased3.sh",
+        "sal4": "leased4.sh",
+    }[campaign]
+    entry = {None: "gate", "sal2": "sal2", "sal3": "sal3", "sal4": "sal4"}[campaign]
     p = start(["bash", str(HERE / script)], "console")
     put(JOB / "owner.json", dict(pid=p.pid, start=proc(p.pid)[19]))
     obs = start([PY, "-m", __package__ + "." + entry, "watch"], "watch.log")
