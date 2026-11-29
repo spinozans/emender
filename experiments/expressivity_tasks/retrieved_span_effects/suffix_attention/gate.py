@@ -67,11 +67,14 @@ def admission(stage, cap):
     if stage.startswith("rescore"):
         # A rescue stage: the witnessed freeze and the single sealed probe
         # already exist; this scores that probe once. It opens nothing.
+        # the ack is produced DURING the stage by the rescue witness, so
+        # admission requires the sealed probe, the freeze and its history
         need(
             (DATA / "probe-opened").exists()
             and (JOB / "frozen.json").exists()
-            and (JOB / "freeze-ack.json").exists(),
-            "rescore stage requires the sealed probe and the witnessed freeze",
+            and (JOB / "freeze-witness-history.json").exists()
+            and (DATA / "bound-probe.npz").exists(),
+            "rescore stage requires the sealed probe and the pre-open witness history",
         )
     elif stage.startswith("seal"):
         need(
