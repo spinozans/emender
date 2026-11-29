@@ -120,6 +120,7 @@ def spawn(stage, cap, module, arms=None):
         "sal3seal",
         "sal4run",
         "sal4seal",
+        "sal5run",
     ):
         raise ValueError("unknown stage module")
     JOB.mkdir(mode=0o700, exist_ok=True)
@@ -139,12 +140,16 @@ def spawn(stage, cap, module, arms=None):
             )
 
     campaign = (
-        "sal4"
-        if module.startswith("sal4")
+        "sal5"
+        if module.startswith("sal5")
         else (
-            "sal3"
-            if module.startswith("sal3")
-            else ("sal2" if module.startswith("sal2") else None)
+            "sal4"
+            if module.startswith("sal4")
+            else (
+                "sal3"
+                if module.startswith("sal3")
+                else ("sal2" if module.startswith("sal2") else None)
+            )
         )
     )
     script = {
@@ -152,8 +157,15 @@ def spawn(stage, cap, module, arms=None):
         "sal2": "leased2.sh",
         "sal3": "leased3.sh",
         "sal4": "leased4.sh",
+        "sal5": "leased5.sh",
     }[campaign]
-    entry = {None: "gate", "sal2": "sal2", "sal3": "sal3", "sal4": "sal4"}[campaign]
+    entry = {
+        None: "gate",
+        "sal2": "sal2",
+        "sal3": "sal3",
+        "sal4": "sal4",
+        "sal5": "sal5",
+    }[campaign]
     p = start(["bash", str(HERE / script)], "console")
     put(JOB / "owner.json", dict(pid=p.pid, start=proc(p.pid)[19]))
     obs = start([PY, "-m", __package__ + "." + entry, "watch"], "watch.log")
