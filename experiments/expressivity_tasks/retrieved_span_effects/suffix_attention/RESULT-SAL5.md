@@ -163,20 +163,56 @@ first time I described it:
    right. So that column carries no accuracy information at all, and the accuracy that
    matters is in the depth table in §4.
 
-What the arm therefore does *not* price is a **wrong copy**. If the byte were wrong, the
-arm would have assigned it probability 0 and its cost would be infinite, not 0. No arm in
-the sealed artefact has infinite loss (asserted in the seal: `inf` is refused, only the
-48 `NaN` abstentions are present), so on this population **the copy was never wrong**.
-That is a property of the population, not of the mechanism: every evaluated position is
-inside the 100 GB archive, so the dominant continuation the index reports is very often
-the evaluated byte's own occurrence. On a corpus the index does not contain, the copy
-*will* sometimes be wrong, and the encoder then needs an escape -- the mixture's cost
-plus a flag -- which this accounting does not include.
+What the arm therefore does *not* price is a **wrong copy**, and an earlier draft of this
+section made an error worth recording: it argued that because the sealed artefact contains
+no infinite loss, the copy must never have been wrong. That inference is invalid. The
+`np.where(singleton, 0.0, gated)` above writes a literal `0.0` at every copy position, so
+`gated_x` **cannot** produce an infinity there regardless of what the copy did; the absence
+of infinities is guaranteed by the code, not measured by it. The copy's error rate is
+measured separately in §6a.
 
 So the defendable headline is **`gated` = 1.4186**, and `gated_x` = 1.1550 is the same
 measurement with a free copy channel, reported beside the honest number rather than
 instead of it. Adding the escape price is a small, well-defined next step (§10), not a
 reason to discard the arm.
+
+## 6a. The copy channel, measured and priced: it does not pay
+
+`sal5copy.py` measures the copy itself, from the paid row streams, and prices an escape
+per depth (`eps_d` = Laplace-smoothed copy error rate on `cal`, applied once to `test`).
+
+**The copy is wrong 7.29 % of the time** (16,315 of 223,932 copy positions), and the
+error rate is a steep function of the depth the ladder used:
+
+| depth | copy positions | wrong | error rate |
+|---|---|---|---|
+| 1024 | 33,608 | 71 | **0.211 %** |
+| 32 | 73,100 | 3,975 | 5.438 % |
+| 16 | 102,831 | 10,362 | 10.077 % |
+| 8 | 14,280 | 1,869 | 13.088 % |
+| 4 | 113 | 38 | 33.628 % |
+
+Priced, the copy loses to the mixture it was meant to replace -- at **every** depth:
+
+| depth | `eps_d` from cal | escaped copy, bits/byte | `gated`, bits/byte |
+|---|---|---|---|
+| 1024 | 0.00237 | 0.0485 | **0.0336** |
+| 32 | 0.05240 | 0.6705 | **0.5273** |
+| 16 | 0.10114 | 1.0498 | **0.8134** |
+| 8 | 0.12500 | 1.2920 | **1.0297** |
+| 4 | 0.22222 | 3.5819 | **3.0053** |
+| all copy positions | | 1.4935 | **1.4189** |
+
+A single global escape rate is worse still (1.691 bpb at eps = 0.001, 1.430 at
+eps = 0.5). The mechanism is arithmetic: at depth 1024 the mixture already spends
+0.0336 bits on these positions -- it is all but certain -- while a wrong copy costs
+about **21 bits** and one in 474 of them is wrong. The copy's apparent 0.264 bits/byte
+advantage was the price of the risk, left uncharged.
+
+**So the copy channel is not worth building as a separate head.** The mixture with
+`lam -> 1` *is* the copy where copying is safe, and it degrades smoothly instead of
+catastrophically. What looked like a reason to separate the channels is a reason to
+trust the calibrated mixture and spend the effort on the fill positions instead.
 
 ## 7. Scope: what this number is, and what it is not
 
@@ -226,7 +262,13 @@ SAL5_STAGE=seal3 .venv/bin/python -m \
   experiments.expressivity_tasks.retrieved_span_effects.suffix_attention.sal5ladder
 ```
 
-## 10. The next design: a copy channel and a fill channel, separated
+## 10. The next design: what survives of the copy/fill split
+
+**Read together with §6a, which was measured after this section was first written and
+refutes its first recommendation.** The copy channel is *not* worth separating: priced
+per depth it loses to the mixture at every depth (1.4935 vs 1.4189 bits/byte), because a
+1-in-474 wrong copy at depth 1024 costs ~21 bits while the mixture spends 0.0336. What
+survives from the split is the *fill* half:
 
 The measurement says the two jobs are different and should stop sharing a probability
 distribution by construction:
