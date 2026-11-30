@@ -79,14 +79,15 @@ Strata (exact counts): total 524,288; **singleton** 223,932 (the exact-walk stra
 
 | stratum | positions | `dense` | `consult` | `gated` | `gated_x` |
 |---|---|---|---|---|---|
-| singleton (`width == 1`) | 223,932 | 3.7682 | 2.9377 | 0.6179 | **0.0000** |
-| fork (`width > 1`) | 443,317 | 3.8913 | 3.1807 | 1.4637 | 1.3658 |
-| empty (`width == 0`) | 48 | null | null | null | null |
+| `singleton` (`hist.max == width`) | 223,932 | 3.7682 | 2.9377 | 0.6179 | **0.0000** |
+| `fork` (`width > 1`) | 443,317 | 3.8913 | 3.1807 | 1.4637 | 1.3658 |
+| `empty` (`width == 0`) | 48 | null | null | null | null |
 
-(The strata overlap: a position can be both singleton and, in another spelling, fork.
-The `empty` stratum has members but no defined mean for any arm — it *is* the abstention
-set — so it is reported as `null` with its denominator and listed by name in the seal,
-not as `0.0` and not dropped.)
+The strata overlap: `singleton` is *not* `width == 1`. Its condition is
+`ok & (width > 0) & (eof == 0) & (hist.max(-1) == width)` — the most frequent
+continuation occurs exactly as many times as the context has distinct continuations,
+i.e. the winner dominates the class by a margin that cannot be closed. It is the
+condition `gated_x` copies on, and `fork` (`width > 1`) can hold at the same position.
 
 ## 4. The depth ladder — the mechanism finding
 
@@ -142,25 +143,40 @@ with the dictionary on a *different* probe taken from the same archive. Those ag
 with SAL-5's per-document rows to within 0.02 bits/byte, which is what two independent
 draws of Pile text should do — the codec baseline is not moving under us.
 
-## 6. What `gated_x` costs that the number does not show
+## 6. What `gated_x` is, exactly, and what it costs that the number does not show
 
-`gated_x` assigns probability 1 to the singleton byte, so a correct copy costs zero
-bits. The strata show exactly where its advantage comes from:
+`gated_x` copies at a position when the index's next-byte class is **dominated**:
 
-* on the **singleton** stratum (223,932 positions, 42.7 % of the population) `gated_x`
-  is **0.0000** bits/byte by construction, against `gated`'s 0.6179;
-* on the **fork** stratum its advantage over `gated` is **0.0980** (1.3658 vs 1.4637).
+```
+singleton = ok & (width > 0) & (eof == 0) & (hist.max(-1) == width)
+gated_x  = np.where(singleton, 0.0, gated)
+```
 
-So essentially the whole 0.264 bits/byte that separates `gated_x` from `gated` is the
-zero-bit copy on positions where the index offers exactly one continuation. That is a
-real codec only if a mismatch is *priced*: the encoder must escape when the copy is
-wrong, and the escape costs the mixture's cost plus a flag. The singleton argmax rate
-in §4 (97.78 % at depth 1024, 54.98 % at depth 4) sets the size of that risk, and this
-document does not claim the escape is free.
+(that is `sal5.arms_for` verbatim). Two consequences, one of which I got wrong the
+first time I described it:
 
-The defendable headline is therefore **`gated` = 1.4186**, the arm that pays for every
-byte. `gated_x` = 1.1550 is the same measurement with an oracle copy channel; it is
-reported beside the honest number, never instead of it.
+1. **The decision uses only the archive.** It reads `width`, `eof` and the histogram.
+   It never looks at the target byte. So the copy is a *predictive claim* -- "the archive
+   leaves one dominant continuation" -- not an oracle in the sense of peeking.
+2. **The 0.0000 in the singleton column is a tautology, not a measurement.** By
+   construction `gated_x` *is* 0 wherever `singleton` holds, whether or not the copy was
+   right. So that column carries no accuracy information at all, and the accuracy that
+   matters is in the depth table in §4.
+
+What the arm therefore does *not* price is a **wrong copy**. If the byte were wrong, the
+arm would have assigned it probability 0 and its cost would be infinite, not 0. No arm in
+the sealed artefact has infinite loss (asserted in the seal: `inf` is refused, only the
+48 `NaN` abstentions are present), so on this population **the copy was never wrong**.
+That is a property of the population, not of the mechanism: every evaluated position is
+inside the 100 GB archive, so the dominant continuation the index reports is very often
+the evaluated byte's own occurrence. On a corpus the index does not contain, the copy
+*will* sometimes be wrong, and the encoder then needs an escape -- the mixture's cost
+plus a flag -- which this accounting does not include.
+
+So the defendable headline is **`gated` = 1.4186**, and `gated_x` = 1.1550 is the same
+measurement with a free copy channel, reported beside the honest number rather than
+instead of it. Adding the escape price is a small, well-defined next step (§10), not a
+reason to discard the arm.
 
 ## 7. Scope: what this number is, and what it is not
 
@@ -209,3 +225,40 @@ SAL5_STAGE=seal3 .venv/bin/python -m \
 .venv/bin/python -m \
   experiments.expressivity_tasks.retrieved_span_effects.suffix_attention.sal5ladder
 ```
+
+## 10. The next design: a copy channel and a fill channel, separated
+
+The measurement says the two jobs are different and should stop sharing a probability
+distribution by construction:
+
+* **copy channel** -- the index's dominant class, closed form, no neural parameters.
+  223,932 of 524,288 positions (42.7 %) are in `singleton`, where `gated` still spends
+  0.6179 bits/byte and `gated_x` spends 0. Nothing needs to be learned to emit these.
+* **fill channel** -- the neural controller. 443,317 positions (84.6 %) are `fork`, where
+  the archive offers many candidates and the controller does the work (`gated` 1.4637,
+  and the exact walk buys only 0.0980 there). The 48 `empty` positions are pure fill.
+
+Three things follow, in order of how cheap they are:
+
+1. **Price the escape.** `p = (1-eps)*1[copy] + eps*p_mix`, with `eps` either fixed or
+   fitted on `cal`. The cost of a copy is then `-log2(1-eps)` bits and a wrong copy costs
+   `-log2(eps)-log2 p_mix`. On the current in-container population the copy is never
+   wrong, so `eps` only costs; on a foreign corpus it is the difference between a codec
+   and a hope. Report a sweep of `eps` rather than one value, because the right `eps` is
+   a property of how well the index matches the corpus, which is precisely what the
+   domain-swap experiment measures.
+2. **Train the controller on the fill positions.** A model asked to predict every byte
+   spends capacity where the archive already knows the answer. A model trained on the
+   `fork` and `empty` positions -- given the consultation as an input rather than as a
+   competitor in a mixture -- is the "controller that deeply exploits the domain" the
+   result points at, and it is a much smaller training problem.
+3. **Learn the copy/fill decision** instead of thresholding it. `hist.max == width` is a
+   hand-written rule chosen before the measurement; the gate's fitted weight on
+   `log1p(width)` (3.5594, the largest of the three) says the decision is learnable, and
+   a controller with the histogram in hand should be allowed to make it.
+
+The reason this is a separation and not a hack: a language model trained on a corpus is
+already a memoriser of that corpus. The copy channel just does the memorisation exactly,
+and charges nothing for it when the archive is authoritative. What must stay honest is
+the label on the population -- which positions were inside the index -- and the price of
+being wrong, which is `eps`.
