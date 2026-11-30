@@ -232,3 +232,35 @@ so there was nothing to consult and no gate could have helped.
 
 Every pass is receipted per depth (`consult-<role>-d<d>.json`), and the census
 above is sealed in `complete.json`.
+
+## Amendment 5 (before the result was read: scoring defects and their fix)
+
+Four defects were found in the scoring tail after `document-losses.npz` had already been
+written and **before** any result number was published. None of them changes a stored loss;
+all of them change how the stored losses are summarised, so they are recorded here rather
+than in the result.
+
+1. **`zstd_price` never ran.** `sal5.zstd_price` called `sal3.dict_bytes()`, which *returns a
+   provider function* rather than the bytes, so `zstd -D <function>` raised `TypeError` and
+   stage `run6` died at step 5 with `complete.json` unwritten. Fixed: the provider is called,
+   and a non-bytes return is refused by type.
+2. **The contrast sign convention was inverted.** `quality()` computed `arm − dense`, so a real
+   improvement printed as a negative number and `primary_positive` read false regardless of the
+   evidence. Fixed to the SAL-4 convention: `gain = loss(baseline) − loss(arm)`, positive means
+   the arm needs fewer bits. `decision` now states the registered rule's outcome
+   (`REPLICATED` / `WEAK` / `NOT REPLICATED`) rather than a boolean.
+3. **The headline table did not share a denominator.** The 48 empty-support positions carry
+   `NaN` for `consult`/`gated`/`gated_x` (registered abstention) but are finite for `dense`, so
+   a plain `nanmean` scored `dense` on 524,288 positions and the consulted arms on 524,240.
+   Fixed: the headline bpb and every contrast are computed on the **paired set** (the positions
+   where all arms are finite), the abstention rule is asserted to be exactly `width == 0`, and
+   each arm's own-support figure is kept beside it, labelled for reference only.
+4. **The scoring tail is re-landed from the stored artefact, not re-measured.** `sal5seal.py`
+   reads `document-losses.npz` and `gate.json`, re-asserts their shapes and sha, recomputes
+   `quality`, and prices the reference codec on the same test bytes step 5 would have used. It
+   opens no role, refits nothing, and spends zero card-seconds. The stored losses are
+   byte-identical to those step 4 wrote; the sha of both inputs is recorded in the receipt.
+
+The `zero_target` stratum reports `Mean of empty slice` warnings because no position in this
+population has nonempty support with a zero-count target; its denominator is 0, so its numbers
+are omitted rather than reported as NaN.

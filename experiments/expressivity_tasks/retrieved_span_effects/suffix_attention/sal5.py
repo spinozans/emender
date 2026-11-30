@@ -736,7 +736,11 @@ def zstd_price(blob):
     ).stdout
     full = True
     try:
-        db = sal3.dict_bytes()
+        # sal3.dict_bytes() returns a *provider*; the bytes are behind a call.
+        db = sal3.dict_bytes()()
+        if not isinstance(db, (bytes, bytearray, memoryview)):
+            raise TypeError(f"dictionary provider returned {type(db).__name__}")
+        db = bytes(db)
     except Exception as exc:  # noqa: BLE001 - the fallback is labelled
         print("dictionary load failed:", exc, flush=True)
         db, full = None, False
@@ -773,7 +777,9 @@ def quality(losses, st, seeds):
     for a, b in CONTRASTS5:
         deltas, seeds_ok = [], []
         for s in seeds:
-            d = losses[f"{s}.{a}"] - losses[f"{s}.{b}"]
+            # gain = loss(baseline) - loss(arm): positive means `a` beats `b`.
+            # Matches SAL-4's published convention (content-local = +0.00768).
+            d = losses[f"{s}.{b}"] - losses[f"{s}.{a}"]
             seeds_ok.append(float(np.nanmean(d)))
             deltas.append(d)
         per_doc = np.nanmean(np.stack(deltas), 0)
@@ -783,8 +789,18 @@ def quality(losses, st, seeds):
             doc=boot_ci(per_doc.reshape(-1)),
         )
     g = out["contrasts"]["gated_x:dense"]
-    out["primary_positive"] = bool(
-        g["doc"]["ci"][0] > 0 and len(set(np.sign(g["seeds"]))) == 1
+    ci = g["doc"]["ci"]
+    agree = len(set(np.sign(g["seeds"]))) == 1
+    # Registered rule (PROTOCOL-SAL5.md): the decision is taken on
+    # `gated_x - dense` over test, per seed, paired bootstrap over documents.
+    # gain = dense - gated_x, so positive means gated_x needs fewer bits.
+    out["primary_positive"] = bool(ci[0] > 0 and agree)
+    out["decision"] = (
+        "REPLICATED"
+        if (ci[0] > 0 and agree and g["gain"] >= 0.05)
+        else "WEAK"
+        if (ci[0] > 0 and agree)
+        else "NOT REPLICATED"
     )
     for k, m in st.items():
         out["strata"][k] = dict(
