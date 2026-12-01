@@ -104,3 +104,33 @@ One GPU, one 1B-class host per family, frozen forward+backward with activation
 checkpointing over ~1M tokens per epoch, a handful of epochs. This is modulation of an
 existing network: no pretraining, no corpus-scale training run. The failure mode to avoid
 is a session-child training run — any long run uses the detached-launcher discipline.
+
+---
+
+## Name: emendment
+
+**Emendment** — the act of correcting a text by inserting what was omitted.
+`emendare`: to free a thing from fault, not to remake it.
+
+This is the operation SAL-7 measures, and it is deliberately not called fine-tuning:
+
+| operation | what changes | what it costs |
+|---|---|---|
+| pretraining | the model | months of compute, everything at once |
+| fine-tuning | the model's weights | a corpus-scale run, unlearning risk |
+| retrieval (RAG) | the prompt | context tokens per query, no learning |
+| **emendment** | **an identity-equivalent block** | **hours on one GPU, host bit-preserved** |
+
+Three properties define it, and all three are receipts rather than intentions:
+
+1. **The host is preserved exactly.** Not "close" — the frozen `state_dict` sha is
+   identical before and after, and identity is observed at step 0 on real data.
+2. **The correction is additive and always available.** The block is identity-initialised,
+   so at the outset the amended model *is* the frozen model, and any lift is attributable
+   to the amendment alone.
+3. **What it is amended with is a corpus, held in an index.** Not a dataset of gradients:
+   a structure that can be addressed per position. Changing the corpus is an index build,
+   not a training run — which is the entire reason this is worth doing.
+
+So the sentence the programme is trying to earn the right to say is: **a frozen model,
+emended with a corpus in hours, is better on that corpus than the frozen model alone.**
