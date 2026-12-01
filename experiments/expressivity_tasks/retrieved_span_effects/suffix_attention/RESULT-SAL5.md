@@ -214,6 +214,45 @@ advantage was the price of the risk, left uncharged.
 catastrophically. What looked like a reason to separate the channels is a reason to
 trust the calibrated mixture and spend the effort on the fill positions instead.
 
+### 6b. The actual copy error rate, calibrated per position
+
+Per-depth `eps` was an approximation. `sal5copycal.py` fits
+`P(copy wrong | log1p(depth), log1p(width), log1p(winner), log1p(runner_up), eof>0)`
+on **cal** and applies it once to **test**.
+
+**Actual error rate: 7.2857 %** (16,315 of 223,932 copies); mean predicted 8.85 %. The
+estimate is monotone but compressed -- it under-predicts the safe tail and over-predicts
+the risky one, so it orders positions well and prices them conservatively:
+
+| decile | predicted | observed |
+|---|---|---|
+| safest | 1.22 % | **0.04 %** |
+| 5 | 7.59 % | 1.21 % |
+| 9 | 14.83 % | 18.06 % |
+| riskiest | 17.20 % | **31.71 %** |
+
+Operating points, copy permitted only where the estimate is below `tau`:
+
+| `tau` | copies | realised error | bits/byte | versus `gated` |
+|---|---|---|---|---|
+| 0.005 | 1,961 | **0.00000** | 1.4189 | **0.0000** |
+| 0.01 | 9,099 | 0.00011 | 1.4189 | 0.0000 |
+| 0.05 | 77,553 | 0.00174 | 1.4194 | +0.0005 |
+| 0.50 | 223,932 | 0.07286 | 1.4714 | +0.0524 |
+
+**The best operating point gains exactly nothing, and it is reachable: 1,961 copies with
+zero errors, and the bits/byte does not move.** The reason is not the escape price -- it
+is that the copy carries no information the mixture does not already have. Both are
+computed from the same histogram, so they are reliable in the same places: where the copy
+is safe the mixture already spends 0.03 bits and there is nothing to win, and where the
+mixture spends a bit the copy is 10-30 % wrong. Reliability and headroom are driven by
+the same feature, and they run in opposite directions.
+
+The ceiling confirms it. A *perfect, free* copy at all 223,932 copy positions would take
+1.4189 to 1.1550 -- the 0.264 bits/byte in §6 -- and no reachable operating point gets
+any part of it, because the positions that can afford the risk are the positions that
+had nothing to save.
+
 ## 7. Scope: what this number is, and what it is not
 
 **It is** a measurement of *content placement inside an archive*, on text that is in
