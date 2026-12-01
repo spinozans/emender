@@ -78,6 +78,47 @@ run.
   has never been measured, and it is where a falsifiable prediction lives: if an archive is external
   memory, a fixed-state host's lift should keep rising with size while a transformer's flattens.
 
+## The second wave: what the archive is worth, and where it must be written
+
+**Lift grows with the archive.** The same evaluation documents scored against 1 GB, 10 GB and
+100 GB Pile prefixes: the lift scales roughly **4x** from 1 GB to 100 GB (OLMo-2-1B 0.282 -> 0.392
+bits/byte; GLA-1.3B 0.091 -> 0.194) and is still climbing at 100 GB. A pre-registered prediction
+that a fixed-state host's lift would rise while a transformer's flattened **failed**: the two
+memory classes are statistically indistinguishable (difference -0.003 [-0.046, +0.037] on the
+same documents). The replacement statement is stronger: *compression comes from archive size,
+not from the host's memory architecture.*
+
+**Six hosts, five memory classes, two released in 2026.** Relative lift: Falcon-H1-7B 8.7 %,
+`Qwen/Qwen3.5-2B` (hybrid, 18 linear-attention + 6 full-attention layers, 2026) 10.3-11.5 %,
+Qwen3-8B 13.9 %, GLA-1.3B (fixed-state linear) 16.5 %, a straight **GDN-2 1.3B** 24.2 %,
+OLMo-2-1B 30.7 %. In every case zero host parameters train and the `state_dict` hash is unchanged.
+
+**The archive must be written to the output, not to the model's internals.** Three independent
+attempts, all fitted on calibration data, all better in-sample, all worse out of sample:
+
+| route | outcome |
+|---|---|
+| residual block, converged, rank 8 -> 512 | captures **63 %** of the gate's lift and flattens; 529 k parameters lose to 4 scalars by +0.190 [0.112, 0.271] |
+| hidden-state probe driving the gate | +0.014 worse than the gate on Qwen3-8B, +0.021 on OLMo, +0.001 on GLA |
+| per-candidate trust (bilinear) | +0.004 to +0.024 worse, at every rank |
+
+The reason is measured, not argued: with 128 calibration documents, every high-dimensional read
+memorises them, while a convex regularised logistic fit at the same tokens-per-parameter does
+not - its calibration-to-test gap *shrinks* with capacity. And fair training of the block was
+worth 32 % of the gap, so the remainder is **form**: a residual edit must pass through a frozen
+decoder, while a logit-level mixture does not.
+
+**A ~64-feature gate is near-optimal on every host tried.** Feature ladders 4 / 24 / 64 / 256 / 512
+on a weak host and a strong host: both are flat by 64 productive features, but the *value* of
+those features differs eightfold (0.052 bpb on OLMo-2-1B, 0.006 on Qwen3.5-2B). Size the gate once;
+the gain it yields depends on the host.
+
+**The archive is a recurrent state, not a lookup.** Consultation carries forward: each new byte
+costs `extend(node, b)` - a constant number of rank operations - with `relax` walking the ancestor
+stack for backoff. The state is the set of suffix positions whose context matches here; it grows
+with the corpus, not with the sequence, and it advances in O(1) per byte. That is the growable
+external memory this line of work is about, and it is not trained at all - it is indexed.
+
 ## How the numbers are kept honest
 
 Each of these caught something real, and each is now a gate:
