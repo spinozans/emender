@@ -81,6 +81,38 @@ alone suffices. The packaged `LogitsProcessor` is bit-for-bit identical to the
 host when disabled (greedy and sampled), carries the node at one archive call
 per byte, and verifies frozen-gate sha256 at load.
 
+## 6. The context route into the model is closed for these hosts (ctxfeed)
+
+The one untested route for archive information to enter the model's own
+computation was the context window: insert the archive's verbatim
+continuation into the context (as if the model had recited it), keep the
+archive silent, and score downstream positions with the host alone. Measured
+on 162 units across all three hosts: **C − A = −0.019 bits/target-token
+[−0.069, +0.035]** — the point estimate is against the quote; there is no
+K=32 advantage and so nothing to decay. Random-text inserts of the same
+length never improve (they significantly hurt at 1.4B). At the same target
+positions the output-level mixture is +0.425 bits/token ahead. The host's
+attention does not exploit even the exact text it needed, verbatim, already
+written into its context.
+
+Layering a live session index on the corpus index matches corpus-only on
+prose (byte-identical items, fidelity 1.000) and does not beat it on
+structured prompts (judged win rates ≤ ½). Verified copies plus the support
+rule dissolve the earlier 3:1 self-poisoning loop tail (34:30, essentially
+even) — verification makes own-output indexing safe — but it buys nothing:
+the layered system de-loops structured generation versus archive-off
+(−0.191) without adding fidelity. Quote-then-elaborate behaviour appears
+only at pattern scale (mean 12.7-byte exact reuse runs) and never on prose,
+where the archive displaces the model.
+
+**Conclusion added:** the paper should claim the context route into the host
+is closed at these scales — the two channels that help, the output mixture
+and the verified byte-consistent copy, both act outside the host's own
+computation. Whether a thinking model that *writes* its chains can re-open
+the context route is the natural boundary of this claim: our hosts cannot
+exploit a verbatim gift, and a model trained to work from its own written
+reasoning might. That is untested here and stated as such.
+
 ## Conclusion
 
 The archive's **generation** value is verbatim retrieval of what it uniquely
