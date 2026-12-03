@@ -56,14 +56,40 @@ load-bearing: 74–112 emitted tokens per host sat outside the host top-8; in
   (DeepSeek) / 97.8 % (GLM) on long-extension prompts — but 0.16/0.19 on
   short-extension prompts, where it must stay off.
 
+## 5. Head-to-head and the boundary that is still wrong (genpath)
+
+Five arms, three hosts, 1,890 items, 1,512 blinded judgments. On long-extension
+prompts every byte-consistent arm reaches exact@64 = exact@120 = 1.000 and
+judges ratify: hybrid 93.1 % (DeepSeek) / 95.9 % (GLM), matching copy-mode.
+Two amendments to the earlier picture:
+
+1. **The mask's token-interface copy equals byte-splice copy on LONG** — the
+   tokenizer no longer matters once consistency is enforced; masking,
+   copy-mode, and the hybrid are equivalent at 1.000 fidelity.
+2. **The λ ≥ ½ gate boundary is NOT a verbatim-support detector.** On
+   short-support text it fires on a third of the bytes (copy share 0.33), and
+   every archive arm is then judged *worse* than the host (hybrid 6.8 %/11.3 %
+   vs archive-off). The 16-byte LCP commitment collapses copy events 5.2 → 1.1
+   per item but not total copy share (0.30 → 0.33): the failure is the switch
+   firing at all, not span length. The learned gate knows *how confident to
+   be*, not *whether the archive verbatim holds the continuation* — those are
+   different functions, and the second one is still open.
+
+The shipped path (frozen λ, silent outside verbatim support) needs an explicit
+support detector; the data says neither the LCP commitment nor support depth
+alone suffices. The packaged `LogitsProcessor` is bit-for-bit identical to the
+host when disabled (greedy and sampled), carries the node at one archive call
+per byte, and verifies frozen-gate sha256 at load.
+
 ## Conclusion
 
 The archive's **generation** value is verbatim retrieval of what it uniquely
 holds — not a distributional prior over tokens. The mixture (four-scalar gate)
 is the right mechanism for scoring and decisions; the surface text wants the
 copy. The generation path is two-regime: byte-consistent (masked sampling or
-LCP copy) where the archive has verbatim support, the host's own distribution
-everywhere else, with the gate's learned confidence as the switch.
+LCP copy) where the archive verbatim holds the continuation, the host's own
+distribution everywhere else. The regime switch is the remaining open design
+question: the gate's confidence is not a support detector.
 
 Judging discipline: blinded rubric, both orders, temperature 0, exact model
 ids recorded; raw responses retained. Known confound, disclosed: archive-on
