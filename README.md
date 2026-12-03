@@ -4,7 +4,7 @@
 
 To *emend* is to correct a text — not rewrite it. Emender is the research
 program that does the same thing to a language model: keep the model **frozen**
-and amend its output distribution with what a growing external memory knows.
+and emend its output distribution with what a growing external memory knows.
 
 The current program, in one paragraph: a frozen host model is run beside a
 **suffix-array archive** over a large text corpus. At every byte, the archive is
