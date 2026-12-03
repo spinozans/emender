@@ -113,6 +113,37 @@ the context route is the natural boundary of this claim: our hosts cannot
 exploit a verbatim gift, and a model trained to work from its own written
 reasoning might. That is untested here and stated as such.
 
+## 7. The regime switch, found (offswitch)
+
+The off-switch is the **depth-1024 requirement**: commit to copy only when
+λ ≥ ½ AND the archive's answering rung depth is 1024. Measured on all three
+hosts: short-stratum copy share falls from the hybrid's 0.329 to **0.036**
+(S1) / **0.026** (S3, which adds the LCP ≥ 16 commitment), with **zero bytes
+committed on all six paraphrase prompts** — the class where the λ ≥ ½
+failure lived. Long-extension fidelity stays 1.000 and the judges ratify
+LONG at 0.945/0.938 (S1) and 0.916/0.977 (S3). The decision-metric lane rule
+passes (S1 Δ +0.021…+0.024, CIs above zero; archive byte accuracy 98.6–99.2 %
+true vs host 62–67 % at trigger positions).
+
+**The decisive contingency resolved in the archive's favour.** Every
+short-support copy surviving the depth gate is verbatim-true — 1,188/1,188
+and 864/864 bytes match the source document's continuation. The λ ≥ ½
+spurious-splice problem was real (shallow foreign support, removed by the
+depth gate), but what survives on short prompts is *true* text that blind
+judges still reject (a true 32-byte CDDL phrase doubling into the host's
+continuation: judged 0–27; a true 12-byte signature completion: 7–16).
+**The archive is right and the surface preference is not** — reported with
+the judges' own words in the receipt.
+
+**The shipped switch is S3**: λ ≥ ½ AND answered-rung depth == 1024 AND
+verified LCP ≥ 16 — a one-line change to the packaged processor's copy
+trigger. The learned detector (S4, 2–3 convex features) was measured and is
+*not* needed: its committed set is byte-identical to S3's. It re-learned
+depth and LCP from the data — the archive's own structure carries the
+information, and relearning what can be read off buys nothing. Third
+confirmation of the programme's rule: low-dimensional structure transfer,
+learned capacity memorises.
+
 ## Conclusion
 
 The archive's **generation** value is verbatim retrieval of what it uniquely
@@ -120,8 +151,9 @@ holds — not a distributional prior over tokens. The mixture (four-scalar gate)
 is the right mechanism for scoring and decisions; the surface text wants the
 copy. The generation path is two-regime: byte-consistent (masked sampling or
 LCP copy) where the archive verbatim holds the continuation, the host's own
-distribution everywhere else. The regime switch is the remaining open design
-question: the gate's confidence is not a support detector.
+distribution everywhere else. The regime switch is solved: λ ≥ ½ AND rung depth 1024 AND
+verified LCP ≥ 16 — structural, not learned, and verified blind on both
+strata.
 
 Judging discipline: blinded rubric, both orders, temperature 0, exact model
 ids recorded; raw responses retained. Known confound, disclosed: archive-on
