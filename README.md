@@ -1,6 +1,6 @@
 # Emender
 
-**Emending: amending neural memories.**
+**Emending neural memories.**
 
 To *emend* is to correct a text — not rewrite it. Emender is the research
 program that does the same thing to a language model: keep the model **frozen**
