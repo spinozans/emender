@@ -271,6 +271,33 @@ works" was *not* earned by that lane. Only "self-derived content aligns,
 external content does not" is supported. A properly powered N1 replication is
 running; the internal-route claim should be read as conditional on it.
 
+## 11. Gate size is not a lever in generation (gg64)
+
+Every generation result so far used the 4-parameter gate; gate64 (63 features +
+intercept) had only ever been used for scoring, where it buys ~0.005–0.007 bpb.
+Run head-to-head in both cells:
+
+- **In-archive:** the two gates are byte-identical on **every** long-extension
+  pair (216/216) and on every copy-S3 pair (756/756). Where the mask arm
+  differs, gate64 binds *harder* (mean μ 0.595 → 0.751 in-archive, 0.524 →
+  0.725 out-of-index) and is judged **worse**: out-of-index shallow 0.310/0.333,
+  in-archive short 0.360/0.352 (CIs below parity).
+- **Out-of-index:** gate64 is *less* selective where selectivity matters — its
+  fire rate at depth ≤ 8 is 2–3× gate4's. Its one apparent win is truth-path
+  next-byte accuracy of the mask (+3.3…+5.1 pp top-1), which is exactly the
+  frame `oogen` showed is bought with register-breaking splices.
+- **The structural rule does all the work:** the S3 committed set is the *same
+  set* under all three gates (Jaccard 1.000, zero gate-only positions, all six
+  cells). Extra features neither substitute for the depth veto nor complement it.
+
+One subtlety worth keeping: gate64's scoring advantage (~0.005 bpb) **reverses**
+when the same fitted gate is evaluated at the byte position a streaming gate
+must actually use. A gate fitted for bits/byte need not be a gate fitted for
+the decision to speak.
+
+**Ships: gate4, unchanged.** The honest sentence for the paper: gate size is
+not a lever in generation; the regime switch is structural.
+
 ## Conclusion
 
 The archive's **generation** value is verbatim retrieval of what it uniquely
