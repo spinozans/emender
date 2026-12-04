@@ -239,6 +239,38 @@ was verbatim-true and witnessed by 10+ cal documents; the decision delta is
 gate is what separates quoting shared truth from drifting into a foreign
 topic.
 
+## 10. Internal injection: external content never enters the geometry the gate reads (nginject)
+
+NGM (arXiv:2605.16893) reports task gains from a *zero-parameter*
+cosine-gated injection into frozen backbones, using the model's own
+token-embedding aggregates. Our failed internal routes had all used *learned*
+admission (probes, bilinear trust, 4,097-parameter H-GATE), so we re-tested
+the internals claim with NGM's recipe and an *archive-derived* signal.
+
+**The measurement that matters is the alignment statistic**, and it does not
+depend on any task-eval power question:
+
+| injected content | cosine to hidden states (L1) | (L14) |
+|---|---|---|
+| self-derived (NGM recipe) | 0.233 / 0.215 | 0.107 / 0.104 |
+| **archive-derived (ours)** | **0.072 / 0.114** | **0.042 / 0.066** |
+| shuffled-archive control | at the same level | — |
+
+External content sits **at the level of shuffled and random controls**, 2–3×
+below self-derived content: the archive's forecast never enters the subspace
+the cosine gate reads. So the internal route fails not for want of trying but
+because the gate can only see content that is already in the model's own
+embedding geometry. Archive-derived injection through the same gate was
+indistinguishable from its controls on bpb (+0.000093 [−0.00007, +0.00025])
+and on task items.
+
+**Caveat, stated because it bounds the claim:** our N1 (NGM reproduction) run
+was underpowered — 4 LAMBADA items and 0 HellaSwag/ARC items — so its null is
+uninformative rather than a replication failure, and "self-derived re-reading
+works" was *not* earned by that lane. Only "self-derived content aligns,
+external content does not" is supported. A properly powered N1 replication is
+running; the internal-route claim should be read as conditional on it.
+
 ## Conclusion
 
 The archive's **generation** value is verbatim retrieval of what it uniquely
