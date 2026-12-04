@@ -2,14 +2,14 @@
 
 **What this document is.** A record of what we measured when a suffix-indexed corpus
 model was interpolated with frozen neural models and then used to generate text. The
-mechanism is not ours: suffix-array n-gram retrieval is infini-gram (Liu et al. 2024),
-byte-level backoff is PPM (Cleary & Witten 1984), linear interpolation with a neural LM
-is kNN-LM (Khandelwal et al. 2020), and learning a position-dependent interpolation
-weight from retrieval-confidence features is Bakhtin et al. 2018 / He et al. 2021 /
-Hsu 2007. **We claim no novelty for the mechanism, and the paper should not.**
-Positioning and full citations: [`RELATED_WORK.md`](RELATED_WORK.md). What is reported
-here are behaviours of these mechanisms that the perplexity literature does not
-predict — chiefly that interpolation produces excellent numbers and poor text, and why.
+mechanism has clear antecedents and we build on them deliberately: suffix-array n-gram
+retrieval is infini-gram (Liu et al. 2024), byte-level backoff is PPM (Cleary & Witten
+1984), linear interpolation with a neural LM is kNN-LM (Khandelwal et al. 2020), and a
+learned position-dependent interpolation weight over retrieval-confidence features is
+Bakhtin et al. 2018 / He et al. 2021 / Hsu 2007. Our part is the working byte-level
+implementation (O(1) carried state per byte) and, above all, the measurements below —
+chiefly that interpolation produces excellent numbers and poor text, and why. Full
+citations: [`RELATED_WORK.md`](RELATED_WORK.md).
 
 **Nucleating result.** Five fully open base models from one family — 275M, 450M, 810M, 1.4B,
 2.7B, identical architecture and training recipe — each frozen, each given per-position access
@@ -31,14 +31,14 @@ p′(x) = (1 − λ_t) · p_host(x) + λ_t · q_archive(x)
 ```
 
 σ is the logistic function; `f_t` are three structural statistics of the retrieval at
-this byte (winner mass, class width, rung depth). This is a one-unit logistic gate, and
-it is prior art in kind — see [`RELATED_WORK.md`](RELATED_WORK.md) §3. What we add is a
-measurement: gate weights are sign-identical and rank-correlated ρ = +1.000 across
-corpora, transferring at 2.3–3.1 % cost, so λ is a property of the *retriever* rather
-than of the corpus — and, separately, that λ alone is not sufficient for generation
-(§9 of [`RESULT_GENERATION.md`](RESULT_GENERATION.md): it fires on a third of
-short-support bytes and every archive arm is then judged worse than the host; the
-working switch is structural).
+this byte (winner mass, class width, rung depth). This is a one-unit logistic gate; the
+form is established (see [`RELATED_WORK.md`](RELATED_WORK.md) §3). Two things we learned
+about it: gate weights are sign-identical and rank-correlated ρ = +1.000 across corpora,
+transferring at 2.3–3.1 % cost, so λ is a property of the *retriever* rather than of the
+corpus; and λ alone is not sufficient for generation (§9 of
+[`RESULT_GENERATION.md`](RESULT_GENERATION.md) — it fires on a third of short-support
+bytes and every archive arm is then judged worse than the host, so the working switch is
+structural).
 
 `q_archive` is the empirical conditional of the corpus given the exact preceding bytes,
 retrieved from a suffix array. `f_t` is a handful of archive statistics — class confidence,
