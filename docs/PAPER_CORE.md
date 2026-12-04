@@ -59,8 +59,9 @@ predicted for text every size is comparatively ignorant of. Out-of-index
 43.7–44.8 %. A size-matched *Pile* archive lifts the same fresh text by only
 0.60–0.84 %: the archive's value is corpus-first — build it over the
 deployment corpus — and the published in-Pile numbers are lower bounds on
-deployment lift, with contamination suppressing them (measured, not assumed).
-Full tables: [`RESULT_POSTCUT.md`](RESULT_POSTCUT.md).
+deployment lift, with contamination the best-supported reading of why — and
+scope caveats (domain mix, size×domain interaction, prefix-not-sample control)
+in the full note. Full tables: [`RESULT_POSTCUT.md`](RESULT_POSTCUT.md).
 
 ## 2. The ladder
 

@@ -64,7 +64,24 @@ generic, pretraining-contaminated archive buys nearly nothing on text the
 hosts never saw; an archive over the *deployment* corpus — which the hosts
 cannot have seen and which is small enough to build in minutes — buys
 35–52 %. Published in-Pile numbers are therefore *lower bounds* on
-deployment lift: contamination was suppressing them, measured.
+deployment lift.
+
+**Scope caveats, stated plainly.** (1) The D arm is a *size-matched prefix*
+of pile.txt, not a domain-matched sample of the Pile — the Pile contains an
+ArXiv component, but a 152 MB prefix is whatever the concatenation order put
+first. What D isolates is foreign-corpus transfer at matched size; it is not
+a pure contamination measurement. (2) Domain match and size interact:
+crossindex showed a 100 GB foreign Pile index lifts Common Pile text by
++0.254 bpb — brute size wins at scale — so "foreign corpus does not help" is
+an observation about deployment-sized archives, not a law. (3) The claim that
+host exposure suppressed the published in-Pile lifts is the mechanism that
+predicts all the observations (fresh lift ≫ in-Pile lift at 1/600 the
+archive size; C ≫ D at matched size; frozen bpb higher on fresh text), but
+the arms also differ in domain and difficulty, so it is the best-supported
+inference, not an isolated measurement. (4) The v2 corpus is ~90 % arXiv
+bytes — a narrow, self-similar domain; the C−D comparison is immune to this
+objection (same test text both arms), but the absolute 35–52 % figures should
+be read as one domain, not general language.
 
 ## Integrity
 
