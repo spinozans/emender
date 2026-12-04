@@ -160,16 +160,34 @@ more selectively on fresh consults and are right 92.5–95.7 % of the time
 when they fire (host: 59–61 %); v2-cal refits change the decision deltas by
 ≤0.0002. Tier-1 lane rule passes at every host.
 
-**Replicates essentially, re-stated as corpus-dependent:** blinded judge
-preference on long-extension prompts is **0.923 (DeepSeek) / 0.910 (GLM)** —
-inside the Pile band (0.916–0.977) but below the pre-registered 0.93 floor,
-with the mechanism named in the judges' own words: on text the hosts never
-saw, the host's *fluent fabrication* sometimes beats the document's true dry
-continuation ("'cross-sectional responsiveness' is questionable",
-"unverified specifics" — objections to TRUE text). This is the same
-truth-versus-fluency split the offswitch lane measured on the Pile, now
-confirmed in the uncontaminated regime: **a blind judge rewards surface
-fluency, and the archive supplies truth.**
+**Replicates essentially, re-stated as corpus-dependent — and the deficit is
+now located (fluencysrc, post-hoc over the stored raw responses).** Blinded
+judge preference on long-extension prompts is **0.923 (DeepSeek) / 0.910
+(GLM)** — inside the Pile band (0.916–0.977) but below the pre-registered
+0.93 floor. The stratification inverts the first reading of the mechanism:
+
+- prompts whose true continuation is **technical and specific** (Methods
+  structure, digit-heavy) win for the archive **near-unanimously — 184:1**
+  (0.995); Spearman(digit share, judge win) = +0.70.
+- the 28 of 29 losses concentrate on prompts whose true continuation is
+  **genre-generic expository prose** (0.830 pooled) — exactly where the
+  host's invention is *indistinguishable in kind* from the truth.
+- the losses that occur are **form, not fact**: 44 of 58 loss verdicts are
+  pure form objections (tense, a comma, mid-word seams — several are
+  byte-quantization artifacts at the 150-byte cap, and some are factually
+  wrong, e.g. GLM repeatedly scoring the document's own "and of|fers" seam
+  as a broken fragment while DeepSeek scores the same texts 25/25 for the
+  truth). Swap-agreement collapses (0.37/0.41) precisely on those borderline
+  seam prompts.
+
+Stated precisely: **a blind judge prefers true text overwhelmingly when the
+truth is distinctive, and the residual losses are form trivia and
+quantization seams on prompts where any fluent continuation looks the
+same.** The source stratification is confounded by construction (all
+long-extension prompts are Crossref abstracts; arXiv appears only as
+short-stratum natural-fork; no RSS pairs) — reported as an empty cell, not
+papered over. One freshgen receipt exemplar was corrected (an
+order-swap-inconsistent pair mis-cited as a double loss).
 
 **Label upgrades:** fidelity, degeneration, regime-silence, and decision
 metrics now carry "host exposure impossible by construction." The judged-
