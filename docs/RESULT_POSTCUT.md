@@ -83,6 +83,38 @@ bytes — a narrow, self-similar domain; the C−D comparison is immune to this
 objection (same test text both arms), but the absolute 35–52 % figures should
 be read as one domain, not general language.
 
+## 4. The gate transfers across corpora; the growth curve is self-match (gatesize)
+
+**Gate universality (Q1).** Cross-application cost, as % of native lift lost:
+
+| direction | gate64 | gate4 |
+|---|---|---|
+| Pile-fitted → fresh v2 (the ship direction) | **2.30–3.12 %** | 2.46–3.48 % |
+| fresh-fitted → Pile | 2.88–5.01 % | 6.06–8.87 % |
+
+gate4's weights are **sign-identical and rank-correlated ρ = +1.000** across
+corpora; gate64's fine weights are only ~50 % sign-compatible (ρ ≈ +0.3–0.43)
+yet still transfer within 3–5 % — λ is carried by a few structural features
+(winner mass, width, depth), and the corpus-level consult-quality offset lives
+in the intercept. The asymmetry (fresh→Pile costs ~1.6× more) says a gate
+fitted on thin 152 MB consults under-trusts thick ones — and the deployment-
+relevant direction is the cheap one. **A gate fitted once ships to new corpora
+without refitting.**
+
+**The fresh archive-growth curve (Q2).** Same 1200 test docs scored against
+prefix indices at 25/50/75/100 % of the corpus: lift rises 0.207 → 0.259 →
+0.307 → 0.353 bpb (275M), **convex — a positive quadratic coefficient, not
+saturating, with every 75→100 % increment positive (CI excluding zero)**.
+The published 35 % at 152 MB is the endpoint of this curve, reproduced <1e-9.
+
+The decomposition is the finding: **arm C (out-of-index coverage) is nearly
+flat — 18 MB already delivers 93 % of the 72 MB coverage lift** — while the
+B−C gap (self-match) grows at +0.17–0.22 bpb/decade. Coverage value saturates
+almost immediately; the marginal byte increasingly buys self-match, and
+retention C/B falls 70 % → 44 % as the archive grows. Deployment reading: a
+small archive captures the domain almost at once, and the growth curve is
+the corpus accumulating *itself*.
+
 ## Integrity
 
 Frozen state_dict shas byte-identical to the published lanes and unchanged
