@@ -81,7 +81,43 @@ This is the part we cannot claim, and it is old:
 over depth, width and winner mass being sufficient is a *finding about the
 features* (reported below), not a new architecture.
 
-## 4. What this programme actually reports
+## 3b. In-model n-gram memory: adjacent, and moving fast (2026)
+
+The n-gram revival is currently happening *inside* models, which is a different
+object from ours (external, frozen, output-space). Recorded because a reviewer
+will ask, and because three of these are close neighbours:
+
+- **Engram**, "Conditional Memory via Scalable Lookup: A New Axis of Sparsity
+  for LLMs" (arXiv:2601.07372, DeepSeek-AI + PKU, Jan 2026): hashed n-gram
+  embedding with O(1) lookup written to the residual stream; motivated as a
+  sparsity axis alongside MoE, with a U-shaped allocation law. **Trained in.**
+- **FactorEngram** (arXiv:2609.35578, Sep 2026): n-gram memory factorized into
+  shared basis vectors with a basis-level gate α_t; gains at 340M/1B.
+- **Delta N-gram** (arXiv:2610.31125, Oct 2026): forward-only continual writes
+  into a model's *native* n-gram table, base table never modified.
+- **User as Engram** (arXiv:2606.19172): per-user memory as local parametric
+  edits, α = σ(·) gate into the residual stream.
+- **NGM** (arXiv:2605.16893, 2026): advertised training-free, plug-and-play
+  external n-gram memory. **Closest to our claim; must be read in full.**
+- **"Frozen Memory Is Not Enough: Rethinking External Memory as Extraction"**
+  (arXiv:2608.17050, Aug 2026): splits the space into non-parametric retrieval,
+  parametric adaptation, and Engram-style hashed memory. Effectively the
+  related-work map for this area; our position (frozen host, external byte
+  corpus, output-space admission, verbatim copy) is a column it does not have.
+
+**The distinction that holds.** All of the above except NGM require owning (or
+continuing) a training run, or a model that already has a native n-gram table.
+They are unavailable to anyone deploying someone else's weights, and a trained
+table is frozen at pretraining time — today's documents can only enter by a
+non-parametric route. Our channel reads a model we cannot touch.
+
+**Possible synthesis to test, not assert:** their work shows in-model memory
+succeeding *when trained in*; our negative results close the middle (probes,
+residual edits, context insertion all fail post hoc). Together: memory must be
+*either* trained-in *or* admitted at the output. Stated as a hypothesis about
+the literature, since NGM may already be a counter-example — check it first.
+
+
 
 These are observations we do not find in the literature above. Each is
 receipted, and each could be wrong — which is the point of receipting them.
