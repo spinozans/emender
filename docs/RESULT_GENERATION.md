@@ -189,6 +189,20 @@ short-stratum natural-fork; no RSS pairs) — reported as an empty cell, not
 papered over. One freshgen receipt exemplar was corrected (an
 order-swap-inconsistent pair mis-cited as a double loss).
 
+**Seam correction (seamfix).** The artifact was quantified before any re-judge:
+archive-on long continuations ended mid-word in **135/216 = 62.5 %** (byte-cap
+cuts, corpus-ground-truthed) versus **3.2 %** for the host arm (which stops at
+token boundaries). Fixing it (trimming only mid-word endings, at their own last
+whitespace; 158/378 pairs re-judged blinded, validation reproducing the
+original numbers exactly first) splits the judges: **DeepSeek 0.923 → 0.940**
+(+1.7 pp, ~22 % of its gap to perfection, now above the in-Pile band floor);
+**GLM 0.910 → 0.901** — its losses were never the end seam but the *prompt
+boundary* where a cut word resumes ("and of|fers"), which no trim can touch
+because both arms share the same prompt. **The corrected post-cutoff judged
+preference is 0.940 (DeepSeek, n=184) / 0.901 (GLM, n=162)**, reported in
+place of 0.923/0.910. The residual deficit is judge-specific behavior on
+word-boundary joins, not a property of the generated text.
+
 **Label upgrades:** fidelity, degeneration, regime-silence, and decision
 metrics now carry "host exposure impossible by construction." The judged-
 preference figure is corpus-dependent and is reported as such: 0.92/0.91
