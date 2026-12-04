@@ -1,0 +1,143 @@
+# Related Work, and What This Programme Actually Contributes
+
+**Written to be read by a reviewer who will check every claim of precedence.**
+The short version: the retrieval mechanism is old, the interpolation is old, and
+the learned per-position weight is old. What is not old — and what this
+document claims — is a set of *measurements about what these mechanisms do when
+used to generate text*, which the earlier work did not report.
+
+---
+
+## 1. The archive: suffix-indexed n-gram retrieval
+
+**Infini-gram** (Liu, Min, Zettlemoyer, Choi, Smith; arXiv:2401.17377, 2024)
+is the direct ancestor of our retrieval component. A suffix array over 5 T
+tokens (Dolma, RedPajama, Pile, C4) answering unbounded-length n-gram queries,
+with backoff applied **only when the denominator is zero** — so the effective
+context is one token beyond the longest indexed suffix. That is precisely our
+depth ladder with hardest-first backoff. Infini-gram-mini (FM-index, 83 TB) and
+OLMoTrace extend it to internet scale and output-tracing.
+
+**Prediction by Partial Matching** (Cleary & Witten, 1984) and the
+context-mixing family predate all of it at the *byte* level, with escape
+probabilities as the backoff mechanism. Our byte-level interval stack is
+structurally the same idea with an array index instead of a trie.
+
+*What we add here is implementation, not concept:* O(1) per-byte consultation
+via a carried node (a stack of suffix-array intervals advanced by `extend` and
+`relax`), which makes per-position consultation affordable during streaming
+generation rather than as a per-position query. Prior work queries; we advance
+a state.
+
+## 2. The mixture: linear interpolation of a retrieval model with a neural LM
+
+**kNN-LM** (Khandelwal et al., arXiv:1911.00172, ICLR 2020) —
+`p = λ·p_kNN + (1−λ)·p_LM` with λ a single scalar tuned on a validation set
+(λ ≈ 0.3). This is our equation with a constant.
+
+**Infini-gram** interpolates with neural LMs and reports up to 73 %
+perplexity reduction, including against Llama-2-70B. It already uses **two**
+λ's, distinguishing sparse (single-continuation) from non-sparse estimates — a
+hand-specified two-state version of a position-dependent weight.
+
+## 3. The weight: learned, position-dependent interpolation
+
+This is the part we cannot claim, and it is old:
+
+- **Hsu, "Generalized Linear Interpolation of Language Models"** (ASRU 2007):
+  the general form `p(w|h) = Σᵢ λᵢ(h)·pᵢ(w|h)` — interpolation weight *functions*
+  over history features. The mathematical object, in 2007.
+- **Bakhtin, Szlam, Ranzato et al., "Lightweight Adaptive Mixture of Neural and
+  N-gram Language Models"** (arXiv:1804.07705, 2018): *"a small network which
+  predicts the mixture weight between the two models… at each time step…
+  trains quickly on small amounts of held-out data, and does not add overhead at
+  scoring time."* This is our design, stated in 2018.
+- **He, Neubig, Berg-Kirkpatrick, "Efficient Nearest Neighbor Language Models"**
+  (2021), retrieval adaptor: features are the neural LM's max probability, its
+  entropy, log frequency of the immediate n-gram context for n = 1..4, and
+  **fertility — the number of unique words that succeed the context**. Those are
+  our winner mass, depth, and class width, under different names, in 2021.
+- **Yogatama et al., "Adaptive Semiparametric Language Models"** (TACL 2021)
+  and **Drozdov et al., "You can't pick your neighbors, or can you?"** (Findings
+  EMNLP 2022) both motivate per-token coefficients against kNN-LM's single λ;
+  the latter introduces per-example formulation and analyses *when* retrieval
+  helps.
+- **Context-dependent and context-conditional LM adaptation** (Liu et al.,
+  Interspeech 2008; Raju et al., Interspeech 2018) predict interpolation
+  weights from context features for ASR LM combination.
+- **FactorEngram** (arXiv:2609.35578, 2026) gates n-gram memory at the basis
+  level with a context-dependent α; **TARG** (arXiv:2511.09803) and **"A Note on
+  k-NN Gating in RAG"** (arXiv:2601.13744) gate *whether to retrieve at all*
+  from uncertainty signals.
+- **"Infinigram: Corpus-Based Language Modeling via Suffix Arrays with LLM
+  Probability Mixing"** (technical report, A. Towell, 2026) describes α that
+  "can be fixed or adaptive based on the Infinigram model's confidence (match
+  length and frequency)", plus "Hierarchical Suffix Weighting" across suffix
+  lengths. This is the closest published statement to our gate; it is a
+  self-published technical report rather than a peer-reviewed paper, and it
+  should be cited regardless.
+
+**Consequently, the paper does not claim novelty for the gate.** Four scalars
+over depth, width and winner mass being sufficient is a *finding about the
+features* (reported below), not a new architecture.
+
+## 4. What this programme actually reports
+
+These are observations we do not find in the literature above. Each is
+receipted, and each could be wrong — which is the point of receipting them.
+
+1. **Interpolated distributions do not generate faithful text, and the reason
+   is measurable.** Mixing lengthened divergence-free runs 2.8–8× but reproduced
+   a 120-byte continuation 0 of 108 times: per-step consistency of 0.86–0.95
+   raised to ~30 steps gives 0.9³⁰ ≈ 4 %. Soft mixture is capped by the product
+   of per-step reliabilities; only a *hard* constraint (masking inconsistent
+   tokens out) drops the per-step failure rate to zero. To our knowledge no
+   prior interpolation work reports this, because the prior work measures
+   perplexity rather than generated text.
+2. **The failure localises at the tokenizer.** With byte-level retrieval and
+   token-level sampling, the byte-consistent token sat at vocabulary rank
+   15–9,202 (outside the host top-8) in 12 of 18 first-divergence cases, and
+   one divergent token puts the text outside index support permanently (0 of
+   ~610 post-divergence steps ever returned to depth 1024). Widening the
+   candidate list does not fix it: fidelity peaks at k = 64 and declines as
+   renormalisation divides λ among more consistent tokens.
+3. **Regime structure, and one failed switch.** The gate's confidence is *not* a
+   verbatim-support detector: at λ ≥ ½ it fires on a third of short-support
+   bytes and every archive arm is then judged worse than the host. The working
+   switch is structural — λ ≥ ½ **and** rung depth 1024 **and** verified LCP
+   ≥ 16. A learned 2–3-feature detector of the same thing committed a
+   byte-identical set to the structural rule: it relearned depth and LCP from
+   data, buying nothing.
+4. **Copy is truth even where the judges object.** Every committed byte was
+   verbatim-true (1,188/1,188; 864/864; 34,425/34,425 in three separate lanes),
+   and a systematic share of blind-judge losses were *form* objections to true
+   text — several of them artifacts of cutting continuations mid-word at a byte
+   cap. Truth and judged fluency are different axes, and the archive supplies
+   the first.
+5. **What the mixture is worth, measured in the regime where it should matter
+   least and most.** Averaged over a fixed-architecture ladder: lift falls
+   −2.840 pp per decade of parameters on Pile and −1.783 pp per decade on
+   post-cutoff text, i.e. the gain tracks *what the host has not absorbed*, not
+   model size. 450M with the archive beats 2.7B without it.
+6. **Contamination is measurable, and it was suppressing our numbers.** With a
+   corpus published after every host's release date, lift roughly doubles at
+   1/600th the archive size; a size-matched Pile archive lifts the same text by
+   0.6–0.84 %. Decomposed: ~15 pp at matched size is corpus-domain match, ~20 pp
+   is self-match.
+7. **Only the output distribution is an interface.** Hidden-state probes,
+   residual edits, per-candidate trust, and context insertion were each measured
+   and each closed (context insertion: C−A = −0.019 bits/token [−0.069, +0.035],
+   i.e. the host does not exploit verbatim relevant text placed in its own
+   context). The archive cannot be re-encoded; it can only be admitted at the
+   last step before bytes.
+
+## 5. How to state it
+
+Not: *we propose a gated suffix-index retrieval mechanism*. That would be
+wrong on precedence and uninteresting.
+
+Instead: *we characterise what happens when a suffix-indexed corpus model is
+interpolated with a frozen neural model and then used to generate text — and
+the characterisation is not what the perplexity literature predicts.* The
+mechanism is prior art; the behaviour is not. The contribution is the
+measurement, its mechanism, and the minimal fix.
