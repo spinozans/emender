@@ -208,6 +208,37 @@ metrics now carry "host exposure impossible by construction." The judged-
 preference figure is corpus-dependent and is reported as such: 0.92/0.91
 post-cutoff against 0.93–0.96 on Pile.
 
+## 9. Out-of-index generation: copy where support is deep, silent elsewhere (oogen)
+
+The last unmeasured cell: prompts from documents ABSENT from the index
+(fresh2-cal, domain-matched but not containing the test documents), shipped
+package as-is. 3,024 blinded judgments.
+
+**Where the archive answers on a document it does not hold, its byte beats the
+host's pick at every depth:** at depth 1024 (shared boilerplate) the
+archive's byte is the unseen document's true next byte **2,946/2,946 = 100 %**
+(host: 32.3 %); depth 16: 66.3 % vs 30.4 %; depth 8: 65.5 % vs 31.3 %;
+depth 4: 43.4 % vs 31.5 %. Even shallow foreign support is roughly 2× the
+host, not a coin flip — and long shared boilerplate is common property that
+the unseen document continues identically.
+
+**Text quality is bimodal, and it splits the two regimes exactly at the S3
+gate.** On full-depth boilerplate prompts, copy-S3 wins blind at **0.733 /
+0.816** (both CIs above parity). On shallow-support prompts the MASK is a
+judged harm (**0.225 / 0.200**, CIs below parity): byte-consistency with the
+archive's shallow foreign consensus steers 94.5 % of bytes along another
+document's topic (judges: "abruptly shifts to an unrelated Hibah/Takaful
+study") — the splice mechanism, reached through masking rather than copying.
+copy-S3 commits zero bytes there and is judged parity.
+
+**The deployment rule ships unchanged:** copy under the S3 trigger (λ ≥ ½ AND
+depth 1024 AND LCP ≥ 16), silent elsewhere. Every committed byte out-of-index
+was verbatim-true and witnessed by 10+ cal documents; the decision delta is
++0.239 with **1,996 flips all right, 0 wrong**. The mask — valuable in-archive
+— is contraindicated out-of-index. One rule covers both regimes; the depth
+gate is what separates quoting shared truth from drifting into a foreign
+topic.
+
 ## Conclusion
 
 The archive's **generation** value is verbatim retrieval of what it uniquely
