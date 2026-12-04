@@ -117,7 +117,7 @@ residual edits, context insertion all fail post hoc). Together: memory must be
 *either* trained-in *or* admitted at the output. Stated as a hypothesis about
 the literature, since NGM may already be a counter-example — check it first.
 
-
+## 4. What this programme actually reports
 
 These are observations we do not find in the literature above. Each is
 receipted, and each could be wrong — which is the point of receipting them.
