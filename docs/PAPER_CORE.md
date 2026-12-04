@@ -47,6 +47,21 @@ size grows with the **corpus**, not with the sequence length. This is what makes
 consultation affordable at all, and it is why the archive can act as memory a fixed-size
 recurrent state cannot hold.
 
+## 1a. The post-cutoff ladder: the lift survives on text the models provably never saw
+
+Re-measured on a corpus published strictly after every host's release date
+(provenance receipts; contamination impossible by construction), the lift
+**doubles** at every size — 35.7→34.8 % across 275M→2.7B from a 152 MB archive
+(the published ladder used 100 GB) — with slope −1.783 pp/decade
+[−1.961, −1.617]: the capability curve transfers and flattens, exactly as
+predicted for text every size is comparatively ignorant of. Out-of-index
+(document-disjoint, both contamination directions eliminated) retention is
+43.7–44.8 %. A size-matched *Pile* archive lifts the same fresh text by only
+0.60–0.84 %: the archive's value is corpus-first — build it over the
+deployment corpus — and the published in-Pile numbers are lower bounds on
+deployment lift, with contamination suppressing them (measured, not assumed).
+Full tables: [`RESULT_POSTCUT.md`](RESULT_POSTCUT.md).
+
 ## 2. The ladder
 
 Olmicro: 80 % recurrent Gated DeltaNet layers + 20 % full attention at every size, **no
