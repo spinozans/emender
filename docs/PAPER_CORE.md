@@ -24,6 +24,23 @@ retrieved from a suffix array. `f_t` is a handful of archive statistics — clas
 context length, class width. `λ` is therefore an estimate of *the probability that the archive
 is the better predictor at this position*, and the mixture is a Bayes reliability weighting.
 
+Equivalently — and this is the sharper reading — the mixture is a **residual pass-through**:
+
+```
+p′(x) = p_host(x) + λ_t · (q_archive(x) − p_host(x))
+```
+
+The corpus enters the prediction as a residual: its *disagreement* with the model,
+computed exactly by the index, admitted in proportion to a learned gain. The structure is a
+Kalman observer — host as prior, archive as measurement, λ as gain — and the paper's other
+results read as its predictions: the ladder's −2.84 pp/decade is the optimal gain shrinking
+as the prior sharpens; the archive-size curve is better measurements supporting higher gain;
+verbatim copy is the measurement-error-zero regime where λ saturates. The residual is added
+at the output, in the model's native byte space, and nowhere else: every route into the
+model's own representation (hidden-state probes, residual-stream edits, context insertion)
+was measured and closed — the corpus cannot be re-encoded, only admitted at the last step
+before bytes, where it is already exact. Emending, not amending: the model is never touched.
+
 **The state is carried, not recomputed.** Consultation advances by `extend(node, b)` and
 backs off by `relax` — O(1) per byte. The state is a stack of suffix-array intervals whose
 size grows with the **corpus**, not with the sequence length. This is what makes per-position
