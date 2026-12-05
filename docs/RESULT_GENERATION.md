@@ -265,7 +265,31 @@ indistinguishable from its controls on bpb (+0.000093 [−0.00007, +0.00025])
 and on task items.
 
 **Caveat, stated because it bounds the claim:** our N1 (NGM reproduction) run
-was underpowered — 4 LAMBADA items and 0 HellaSwag/ARC items — so its null is
+was underpowered
+
+**Anisotropy tested and located (whitengate).** The natural rescue hypothesis —
+that the archive's vectors score like controls only because embedding geometry
+is distorted, and that correcting it would reopen the route — was tested under
+nine registered normalisation cells and **fails**:
+
+- The **embedding matrix is isotropic** (top-1 direction 0.54 % of variance;
+  mean pairwise cosine of random embeddings 0.017). The cone is in the
+  **hidden states** — 48 % of layer-1 energy lies in the mean direction
+  (mean cos 0.540 / 0.396). So `nginject`'s raw 0.07–0.10 was ~90 % cone: it
+  was measuring redundancy, which is what it looked like.
+- Correcting anisotropy separates archive content from controls by only
+  +0.001 → +0.005 cosine (doc-clustered CI +0.003…+0.007; 9/9 cells) against a
+  **ceiling of 0.0075 even for the true next tokens**, and the corrected gate
+  still does not beat its controls on bpb or on 1000-LAMBADA / 500-HellaSwag.
+  **Conclusion: information geometry, not gate design.**
+- **The mechanism claim, measured:** alignment tracks *redundancy*, not
+  usefulness — ρ = −0.396/−0.308 in-corpus and −0.438/−0.341 out-of-index
+  against the host's own surprise, ≈ 0 against bits-saved after partialling.
+  A cosine gate against a frozen residual stream is a **predictability
+  detector**, and it structurally rejects what a memory exists to supply.
+
+**Caveat, stated because it bounds the claim:** our first N1 (NGM reproduction)
+run was underpowered — 4 LAMBADA items and 0 HellaSwag/ARC items — so its null is
 uninformative rather than a replication failure.
 
 **Properly powered N1 (ngpower).** On loglikelihood-scored multiple-choice at
