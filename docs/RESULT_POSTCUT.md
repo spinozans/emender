@@ -27,7 +27,7 @@ test opened once per host per arm; paired document bootstrap (n=1000, seed 11).
 | Olmicro 1.4B | 16.03 % | **34.82 %** |
 | Olmicro 2.7B | 15.48 % | **34.82 %** |
 | GDN-2 1.3B | 24.2 % | **52.31 %** [−0.734, −0.697] |
-| OLMo-2 1B | 30.7 % | **47.28 %** [−0.566, −0.542] |
+| OLMo-2 1B | 30.7 % | **36.24 %** (corrected; see §6) |
 
 The capability curve transfers and flattens: the fresh-ladder slope is
 **−1.783 pp/decade [−1.961, −1.617]** (gate4: −1.903) versus −2.840 in-Pile —
@@ -116,7 +116,6 @@ small archive captures the domain almost at once, and the growth curve is
 the corpus accumulating *itself*.
 
 ## 5. Where the value lives: concentration, rungs, and what makes memory pay (tailshape)
-
 Analysis over 84 cached cells (7 hosts × 3 arms × 2 roles × 2 gate rungs), no new
 forwards.
 
@@ -148,6 +147,37 @@ archive structure can.**
 ≤ 0.09 % of realised lift was forgone at d32. The real uncounted loss is
 *silent coverage* — 37 k d32 events where the archive had nothing — reported as
 exposure, not as a defect.
+
+## 6. Cross-family test, and a correction to our own OLMo-2 figure (olmoladder)
+
+**Correction first, because it changes a published row.** The OLMo-2 1B column above
+was measured at 988,244 cal tokens on a byte stream that yields **878,717** under
+the released `OLMo-2-0425-1B` tokenizer: the earlier framing was internally
+inconsistent. Corrected, the same model gives frozen **0.916** and lift
+**36.24 %** (out-of-index retention **45 %**, not 62 %) — not the 1.172 / 47.28 %
+previously reported. The other §1 rows are unaffected.
+
+**A second family, and the stronger form of the law.** OLMo-2 (1B/7B/13B) plus
+Olmo-3-7B, identical four-arm protocol and split:
+
+- In **parameter** space the slopes differ: OLMo-2 falls at **−1.31 pp/decade
+  [−1.45, −1.18]** against Olmicro's −1.78, family×params interaction
+  **+0.47 [+0.39, +0.56]** excluding zero. So the parameter-slope is *not*
+  family-invariant.
+- In **frozen-bpb** space the two families **collapse onto a shared intercept**
+  (offset +0.25 [−0.13, +0.65] includes zero; RMSE 0.0010 vs 0.0014), with a
+  small residual frozen×family interaction (+0.50 [0.02, 0.96]) that excludes
+  zero and is carried honestly.
+- Pooled over three families, relative lift plots against **frozen bpb** as one
+  line, and the matched-size pair confirms the mechanism: **Olmo-3-7B lifts
+  0.84 pp less than OLMo-2-7B [−0.92, −0.77]** at the same parameter count, and
+  OLMo-2-13B (13.7B) and Olmo-3-7B (7.3B) land at the same frozen bpb with the
+  same lift.
+
+**Therefore the law should be stated against capability, not size:** the archive
+supplies what the host does *not* know. Parameter count is a proxy for that, and
+a lossy one — which is why it is checkpoint choice, not model choice, that may
+be the bigger confound in this literature (being measured separately).
 
 ## Integrity
 

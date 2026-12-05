@@ -56,6 +56,18 @@ from it are:
    host does not know* (−2.84 pp per decade of parameters on Pile), not by
    architecture. A gate fitted on one corpus transfers to another at 2.3–3.1 %
    cost (weights sign-identical, ρ = +1.000).
+
+   The admissibility argument is sharpest for **sparse models**: a 256-expert
+   mixture-of-experts would need one adapter *per expert per layer* to adapt
+   parametrically, and a learned internal injection would have to align with
+   every expert's output. This mechanism needs **nothing per-expert** — one
+   logits tensor, four numbers of gate. As architectures move toward sparsity
+   and in-model memory, the set of models that can be *adapted* shrinks while
+   the set that can be *emended* stays whatever exposes a logits interface. In
+   practice the MoE host's difficulty was entirely generic infrastructure (a
+   69 GB load, meta-tensor copying, and expert routing that shifts under
+   left-padding — which we measured: routing changed at 5,189 positions, so MoE
+   hosts cannot be batch-scored with padding); none of it touched the mechanism.
 3. **Generation is made faithful, which is the part the prior literature did
    not have.** Interpolating distributions is a perplexity win and a text loss:
    measured, mechanistically diagnosed (the tokenizer rank gap; the
@@ -152,12 +164,22 @@ consultation ladder.
 | 1.4B | 1,422,110,720 | 0.7816 | 0.6651 | **0.6563** | 16.03 % | −0.1253 [−0.1707, −0.0909] |
 | 2.7B | 2,688,613,632 | 0.7389 | 0.6324 | **0.6245** | **15.48 %** | −0.1144 [−0.1562, −0.0820] |
 
-**The law:** relative lift falls at **−2.840 percentage points per decade of parameters**
+**The law — stated against capability, not size.** Within Olmicro, relative lift falls at **−2.840 percentage points per decade of parameters**
 (SE 0.191, R² 0.987); bootstrapped over the 128 paired test documents, **−2.904 pp/decade
 [−3.472, −2.400]**; endpoint difference 2.7B − 275M = −2.856 pp [−3.397, −2.369]. Absolute
 lift falls linearly in log-parameters at +0.0577 bits/byte per decade (R² 0.983). The
 4-scalar gate recovers the same slope (−2.626), so the shape is not an artefact of the wide
 gate.
+
+**But the parameter axis is a proxy, and a lossy one.** Tested in a second family
+(OLMo-2 1B/7B/13B) the slope is *not* the same — −1.31 pp/decade against Olmicro's
+−1.78, interaction +0.47 [+0.39, +0.56] — whereas plotted against **frozen bpb** the
+two families collapse onto a shared intercept (offset +0.25 [−0.13, +0.65], including
+zero). A matched-size pair settles the direction: **Olmo-3-7B lifts 0.84 pp less than
+OLMo-2-7B at the same parameter count**, and OLMo-2-13B (13.7B) and Olmo-3-7B (7.3B)
+sit at the same frozen bpb with the same lift. The law is therefore about **how much
+the host does not know**, with size merely correlated. Tables:
+[`RESULT_POSTCUT.md`](RESULT_POSTCUT.md) §6.
 
 ## 3. Why the percentage is the wrong currency
 
