@@ -179,6 +179,35 @@ supplies what the host does *not* know. Parameter count is a proxy for that, and
 a lossy one — which is why it is checkpoint choice, not model choice, that may
 be the bigger confound in this literature (being measured separately).
 
+## 7. What the archive supplies, decomposed: specifics vs domain (recall)
+
+A scoring-only probe on **rare exact strings** (identifiers, HGVS-style tokens,
+DOIs, EDGAR company names), scoring **only the target bytes**, selection rule
+frozen before any host number was read (Olmicro-1.4B, paired bootstrap n=2000):
+
+| stratum | host | + archive | relative gain (95 % CI) |
+|---|---|---|---|
+| exact string **witnessed** in the archive (n=76) | 1.748 | 0.941 | **+46.2 %** [+34.8, +57.2] |
+| domain-matched, string **absent** (n=43) | 2.597 | 2.146 | **+17.4 %** [+29.9, +61.6] |
+| **foreign** archive, same size (n=119) | 2.105 | 2.103 | **+0.1 %** [−0.2, +1.0] |
+| pile-head100, deep witness (n=29) | 1.401 | 0.842 | +39.9 % [+26.7, +90.3] |
+| pile-head100, no deep witness (n=11) | 1.744 | 1.733 | +0.6 % [+0.1, +2.4] |
+
+**Two kinds of supply, cleanly separated by the foreign control:** *specific*
+(+46 %, the exact string is there), *domain prior* (+17 %, right corpus, string
+absent), *nothing* (+0.1 %, matched-size foreign archive). The middle row is the
+informative one: it is **not** generic smoothing, because a mismatched archive of
+the same size produces +0.1 %. Specifics are worth ~**2.8×** domain priors.
+
+**And the operative variable is the archive's contents, not the host's ignorance:**
+the gain is flat across the host-inferability median split (30.7 % non-inferable vs
+33.0 % inferable) — a pre-registered prediction that failed. What *does* stratify
+is witness availability, in both halves.
+
+**The gate is what makes content usable:** archive-alone (λ = 1) is worse than the
+mixture everywhere (+0.186 bpb), consistent with `tailshape`'s finding that raw
+8-byte repeats are a losing bet until the gate discriminates.
+
 ## Integrity
 
 Frozen state_dict shas byte-identical to the published lanes and unchanged
