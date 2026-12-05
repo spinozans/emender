@@ -23,7 +23,58 @@ queried per position and mixed into the model's output distribution.
 
 ---
 
-## 1. Mechanism
+## 0. The contribution, stated as the reframing it is
+
+A language model spends its training compute compressing text into a small
+parametric space, and in doing so it is forced to *generalize* — it keeps the
+regularities and throws away the specifics. The corpus itself is the opposite
+object: it holds every specific, exactly, for free, but knows nothing about
+anything not in it. This programme's claim is that **these two objects are
+complementary in a precise, measurable way, and that merging them at the
+output distribution is both sufficient and near-free**:
+
+```
+p′(x) = p_host(x) + λ_t · ( q_corpus(x) − p_host(x) )
+```
+
+the model as generalizing prior, the corpus as exact residual, four scalars of
+admission. We call this **emending the model**: correcting its text against the
+source, without touching the model. The four contribution claims that follow
+from it are:
+
+1. **It is practical on raw bytes.** The memory is a suffix index over bytes
+   with document framing — no tokenizer, no embedding, no vocabulary shared
+   with the host. One corpus therefore serves hosts with different tokenizers,
+   which is the usual blocker for retrieval memory. Consultation is O(1) per
+   byte via a carried node (a stack of suffix-array intervals), so per-position
+   admission is affordable *during* generation (measured 15–19 k positions/s on
+   CPU while the GPU decodes).
+2. **It is a genuine plug-in.** Frozen weights, a logits interface, no
+   assumption about architecture, memory class, or training. Demonstrated on
+   six heterogeneous hosts spanning full attention, GLA, straight GDN-2,
+   Falcon-H1 hybrids and the Olmicro family — with lift ordered by *how much the
+   host does not know* (−2.84 pp per decade of parameters on Pile), not by
+   architecture. A gate fitted on one corpus transfers to another at 2.3–3.1 %
+   cost (weights sign-identical, ρ = +1.000).
+3. **Generation is made faithful, which is the part the prior literature did
+   not have.** Interpolating distributions is a perplexity win and a text loss:
+   measured, mechanistically diagnosed (the tokenizer rank gap; the
+   multiplicative 0.9³⁰ wall; a confidence gate that is not a verbatim-support
+   detector), and fixed (byte-consistent admission plus a structural regime
+   switch), giving copy fidelity 1.000, degeneration *below* the plain host, and
+   blind-judge preference 0.94/0.90 post-cutoff.
+4. **The value is corpus-first, and the published numbers are lower bounds.**
+   On text published after every host's release, lift roughly doubles from an
+   archive 1/600th the size; a same-size archive of pretraining text gives
+   ~0.8 %. Build the archive over the deployment corpus.
+
+What this means for how one should read a language model: not as a storehouse
+that should be made to hold more, but as a **generalizer that should be
+emended by the source it is made to work on**. In-model n-gram memory
+(Engram and successors) pursues the first reading and requires training; ours
+pursues the second and requires none.
+
+
 
 ```
 λ_t   = σ(w · f_t + b)                          4 parameters
