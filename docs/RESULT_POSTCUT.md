@@ -208,6 +208,40 @@ is witness availability, in both halves.
 mixture everywhere (+0.186 bpb), consistent with `tailshape`'s finding that raw
 8-byte repeats are a losing bet until the gate discriminates.
 
+## 8. Methods note: two traps that silently corrupt host measurements (moehost)
+
+Recorded because both produce *plausible* numbers rather than errors, and because
+one of them reverses an interim claim of our own.
+
+**Trap 1 — zeroed logits pass every consistency check.** On a hybrid-MoE host
+(Qwen3.5-35B-A3B: 34.66 B text params, 3.45 B active, 40 layers, 256 experts
+top-8, on top of 30 GatedDeltaNet + 10 full-attention layers) accelerate's
+hook-based two-card dispatch returned logits that were **exactly zero** at every
+position. Because the decoder's linears are bias-free, a zero state is
+*absorbing*: layer 20 — the first on the second card — outputs 0.0 and everything
+downstream stays 0. Every agreement check then passes trivially, since
+0 − 0 = 0. Root cause: `torch.cuda.current_device` was not set for the second
+shard (same 22 layers on GPU 1 give absmax **15.0625**, identical to GPU 0, once
+`set_device(1)` is called). **The only check that caught it was the probability
+normalisation invariant** — `Σexp(logp) = 1.0000000000000016` is the tell,
+because a zero-logit row is uniform over the vocabulary. A 20-layer single-card
+truncation of the same checkpoint was healthy, which exonerated the weights,
+kernels and library forward.
+
+**Trap 2 — padding, corrected.** An interim measurement on a router-id tensor
+suggested expert routing shifts under left padding (5,189 positions). Measured
+properly at the logits — right-padding, left-padding at B=1 and at B=2 — padding
+is **exactly bit-neutral: 0.0 difference over 325 × 248,320 logits.** The
+router-id number was an intermediate artefact and is superseded; we record it
+because we published it verbally before checking the output, which is exactly the
+failure mode these gates exist to prevent.
+
+**Consequence for the programme:** no 35B science numbers exist, *by design* —
+the gates never went green, and the lane exited at a time box rather than
+producing numbers from an unverified path. The marginal value of that host fell
+anyway once `olmicheck` and `olmoladder` settled the parameterisation question
+from two independent directions.
+
 ## Integrity
 
 Frozen state_dict shas byte-identical to the published lanes and unchanged
