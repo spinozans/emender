@@ -98,7 +98,39 @@ will ask, and because three of these are close neighbours:
 - **User as Engram** (arXiv:2606.19172): per-user memory as local parametric
   edits, α = σ(·) gate into the residual stream.
 - **NGM** (arXiv:2605.16893, 2026): advertised training-free, plug-and-play
-  external n-gram memory. **Closest to our claim; must be read in full.**
+  external n-gram memory. **Closest to our claim; measured (see below).**
+
+**Our measurement of NGM (ngpower, ngmatch).** On Qwen3-8B (λ=0.1, layers
+{1,14}, N={2,3}, cosine+ReLU, exactly as published) we find **no task gain** on
+any benchmark, using both scoring rules and full set sizes:
+
+| benchmark | Δ | 95 % CI | detection floor at this n |
+|---|---|---|---|
+| HumanEval, executed pass@1 (164) | **+0.00** (132/164 both arms, 0 discordant) | [0, 0] | 1.71 |
+| GPQA-Diamond, sampled T=0.7/0.8/20 (198) | +0.51 pp (one item) | [−1.01, +2.02] | 4.90 (A/A seed noise: −4.04, 12 flips) |
+| GPQA-Diamond, loglikelihood | +0.51 pp | [−1.52, +3.03] | 2.83 |
+| MMLU-Redux (5,700) | −0.07 / +0.12 pp | includes 0 | 0.30 / 0.41 |
+| bpb (48 docs) | −0.00004 b/B | includes 0 | — |
+| LAMBADA/HellaSwag/ARC/PIQA (loglikelihood, full sets) | −0.07 pp avg | [−0.22, +0.09] | 0.31 / 0.20 / 0.57 |
+
+Qwen3-14B repeats it (GPQA sampled −0.51, HumanEval executed −0.61, GPQA LL
++1.01 — the two rules disagree in sign on the same items). There is **no
+sampling-vs-likelihood asymmetry**: both rules are flat. Mechanistically the
+injector changes 12/164 HumanEval and 71/5700 MMLU completions token-wise at
+fixed seed (a pure seed change moves 39 and 171) yet changes **zero verdicts**
+— it perturbs the trajectory without steering it, and does not re-rank the next
+token. The mechanism premise itself *does* reproduce (self-derived alignment
+0.217/0.198 at L1 vs shuffled 0.074/0.066 and random 0.066/0.077; published
+0.312/0.137).
+
+**Stated fairly:** this is our replication on our harness, and every diverging
+detail between our setup and their EvalScope pipeline is a candidate cause
+(layer IDs, λ, N, prompt templates, extraction rules, untied-embedding
+handling). We report our measured detection floors alongside, because a
+1,000-item subsample of ours returned +0.50/+0.10/+0.40 pp — the "consistent
+with the paper" pattern — which **vanished at full n**. We therefore claim
+only: *at detectable resolution, on these benchmarks and both protocols, NGM
+produces no gain in our hands.*
 - **"Frozen Memory Is Not Enough: Rethinking External Memory as Extraction"**
   (arXiv:2608.17050, Aug 2026): splits the space into non-parametric retrieval,
   parametric adaptation, and Engram-style hashed memory. Effectively the
