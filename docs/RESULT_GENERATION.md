@@ -414,6 +414,41 @@ nothing (`gg64`: the information is already captured), and why the learned
 support detector produced a byte-identical committed set (`offswitch` S4). The
 structurally correct switch is also the cheapest one.
 
+## 14. The internals are closed in every formulation — and the rung ladder is a pointer ladder (vocabgate)
+
+The last untried internal formulation: compare in the **shared vocabulary basis**,
+where the archive's chain-rule lift `q_token(v) = Π q_byte(s(v)_i | ·)` and the
+model's own next-token distribution (unembedding projection) live on identical
+support — no embedding geometry, no cosine to a hidden state.
+
+**Similarity is real and grows with depth:** Bhattacharyya against the model's own
+distribution 0.341 → 0.493 → **0.595** at rungs 8/16/32, versus shuffled-position
+controls 0.147/0.100/0.141 and a permuted-own-token control 0.320/0.189/0.065
+(gap +0.021 → +0.517).
+
+**But it saturates, for a structural reason that reframes the whole ladder:** at
+rung ≥ 32 the archive's answering interval has **width 1** — it is quoting *one*
+verbatim occurrence, and `q_token` collapses from a 2,303-token distribution to a
+**one-hot pointer**. **The rung ladder is a pointer ladder, not a confidence
+ladder.** *Depth 1024 is not "the archive is sure"; it is "the archive points at
+exactly one place."* That single fact re-explains the generation results: at depth
+the archive is not a distribution but a lookup, so mixing with it is mixing with a
+one-hot — which is why copy works and soft mixture cannot.
+
+**Admission fails in this formulation too** (Δbpb −0.000121 [−0.000399, +0.000166]
+at λ=0.1, sweep sign-flipping with no dose response, LAMBADA within one item at
+every λ). **Measurement succeeds:** top-1 agreement between `q_token` and the
+model's argmax has **199/199 precision** at rung ≥ 32 and lifts the rung-8 hit
+rate from 0.156 to 0.700.
+
+**Complete closure, five formulations:** learned probes / residual edits
+(memorisation), cosine-gated embedding injection (external content at
+shuffled-control alignment; anisotropy correction does not help), distribution
+expectation in embedding space, embedding-space residual, and vocabulary-basis
+comparison. Every one *measures* the archive's information and none *admits* it.
+The output distribution remains the only interface — now a measured result rather
+than an absence of alternatives.
+
 ## Conclusion
 
 The archive's **generation** value is verbatim retrieval of what it uniquely
