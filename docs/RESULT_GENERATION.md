@@ -256,6 +256,17 @@ depend on any task-eval power question:
 | **archive-derived (ours)** | **0.072 / 0.114** | **0.042 / 0.066** |
 | shuffled-archive control | at the same level | — |
 
+**Scope, stated honestly: this is a SINGLE-HOST result.** All of the alignment and
+anisotropy work (this section and `whitengate`) ran on **Qwen3-8B only**. The
+Olmicro-2.7B arm did not run — its remote code needs `transformers` 5.x and that
+lane carried 4.57.3 — and was recorded as an empty cell at the time. (A working
+Olmicro environment has since been found: `micromamba/envs/phage-annot`, transformers
+5.14.1, torch 2.13.0, which loads the family and makes the arm cheap — full LAMBADA
+forward is ~90 s.) Until that arm runs, treat "external content aligns like noise" and
+"a cosine gate is a predictability detector" as **Qwen3-8B findings**, not general
+laws. Olmicro's byte-complete tokenizer and different embedding geometry make the
+generalisation genuinely uncertain.
+
 External content sits **at the level of shuffled and random controls**, 2–3×
 below self-derived content: the archive's forecast never enters the subspace
 the cosine gate reads. So the internal route fails not for want of trying but
