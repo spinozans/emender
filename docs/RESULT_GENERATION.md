@@ -344,6 +344,39 @@ the decision to speak.
 **Ships: gate4, unchanged.** The honest sentence for the paper: gate size is
 not a lever in generation; the regime switch is structural.
 
+## 12. The session archive: a second, non-overlapping scope for the same machine (ctxnovel)
+
+The archive need not be a corpus. Point it at the running session and the same
+carried-state index, the same four-scalar gate and the same admission rules
+apply. With 891 mechanically-verified novel identifiers defined once and reused
+2–5× at 512 B / 2 KB / 8 KB separations (48 synthetic coding sessions, 1,442
+reuse occurrences, 11,512 scored positions), and novelty defined
+**depth-conditionally** — the corpus archive has *zero* support at depth ≥ 16
+and ≥ 32 at every such position, and even the 100 GB Pile has 0/4,302 support
+at identifier body bytes:
+
+- **The session channel supplies what the corpus cannot.** At those positions it
+  removes **−2.93 bpb** of Olmicro-1.4B's 4.81 (61 % of its bits; CI excluding
+  zero) and **−3.56** of Qwen3-8B's 5.99, while the corpus arm is significantly
+  *worse* than the host on Olmicro (+0.067 bpb) and indistinguishable on Qwen.
+  At identifier body bytes it prices the name at **0.0013–0.0016 bpb with 100 %
+  next-byte accuracy** against the host's ~50 %.
+- **No distance decay, 512 B → 8 KB**, on either host — flat in every arm. The
+  pre-registered decay was falsified: 8 KB sits inside both hosts' windows, and
+  the carried-state index has no distance decay by construction.
+- **The union is non-overlapping.** The both-channels arm equals the session
+  arm (99.95 % of its gain over the host had session support), and where the
+  corpus answers, the session channel's top byte agrees with it only **6.3–6.5 %**
+  of the time. *The corpus answers the shared language; the session answers the
+  name.*
+
+**Methodological note that generalises:** novelty must be defined
+**depth-conditionally**, not by short n-gram absence. 99.1 % of pronounceable
+4-grams occur somewhere in a 100 GB corpus, but `I_4 ≠ ∅` tests the *shallowest*
+rung, which this machine barely uses — at d1024 the index answers 6.8 % of Pile
+positions and 0.5 % of Common Pile positions. The 5-gram-absence criterion was
+wrong and is retained in the receipt as discarded.
+
 ## Conclusion
 
 The archive's **generation** value is verbatim retrieval of what it uniquely
