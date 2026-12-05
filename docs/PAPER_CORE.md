@@ -181,6 +181,25 @@ sit at the same frozen bpb with the same lift. The law is therefore about **how 
 the host does not know**, with size merely correlated. Tables:
 [`RESULT_POSTCUT.md`](RESULT_POSTCUT.md) §6.
 
+**The law as an equation, at fixed architecture and size.** Olmicro releases 1,707
+intermediate checkpoints, giving an axis on which parameters, architecture and
+tokenizer are *identical* and only training progress varies. Nine checkpoints of the
+1.4B run, one gate held fixed:
+
+```
+relative lift  =  28.44 + 7.61 · frozen bpb      R² = 0.9998, residual RMS 0.099 pp
+```
+
+and the across-size ladder's points fall on that same line (residuals 0.154 pp across
+sizes vs 0.101 pp within the model; capability slopes +6.333 within vs +5.903 across,
+difference CI [−0.044, +0.933] — indistinguishable). **Size is a proxy for frozen
+bpb, and frozen bpb is the variable.** Two caveats carried honestly: the within-model
+curve is not monotone (4 reversals in 8 steps, and the −1.80 pp/decade headline is
+dominated by the untrained endpoint; trained-only slope −0.35), and **one training run
+spans 0.48× the entire 275M→2.7B ladder** (24.5× including the untrained endpoint) —
+so checkpoint choice, unreported in this literature, is a confound of the same order
+as a 10× change in model size.
+
 ## 3. Why the percentage is the wrong currency
 
 The frozen curve is itself linear in log₁₀(parameters) at ≈0.20 bits/byte per decade. Effort
