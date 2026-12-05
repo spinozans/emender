@@ -115,6 +115,40 @@ retention C/B falls 70 % → 44 % as the archive grows. Deployment reading: a
 small archive captures the domain almost at once, and the growth curve is
 the corpus accumulating *itself*.
 
+## 5. Where the value lives: concentration, rungs, and what makes memory pay (tailshape)
+
+Analysis over 84 cached cells (7 hosts × 3 arms × 2 roles × 2 gate rungs), no new
+forwards.
+
+**Concentrated at the event, uniform across documents.** **5–8 %** of prediction
+events carry 50 % of all bits saved (f80 = 10–16 %, Gini 0.79–0.86); the median
+event saves **exactly zero**; **21–26 %** of events *lose* bits, a clawback of
+3–5 % of the positive mass. But the top 10 % of documents carry only 19–21 % of
+savings — proportional — and the within-document f50 equals the pooled f50.
+**The same tail sits inside every document**, so per-document means are stable
+(mean/median 0.94–0.97, bootstrap SD ratio ~1) and the aggregate means we
+quote are sound. The skew is a property of language, not of corpus luck.
+
+**Two rungs, two jobs.** d32 is 29–31 % of events and **58–66 % of savings**
+(hit 0.81–0.87 × 3.6–5.5 bits per hit); d1024 is 0.75–0.81 % of events and only
+**1.4–2.0 % of savings** despite the best per-hit value. So *d32 is the
+bulk-value rung for scoring; d1024 is the verbatim-commitment rung for copying*
+— the generation switch requires d1024 not because the bits are there but
+because exactness is. The two should not be conflated.
+
+**What makes memory pay is the gate, not the repetition.** Undamped, an ≥ 8-byte
+exact repeat is a *losing bet* — wrong costs 3.1–3.8 bits, right gains 1.3–3.0
+(ratio 0.33–0.95) — below break-even at observed hit rates. The gate inverts it
+to a 3.3–8.8× advantage by discriminating: λ = 0.94–0.95 where the archive is
+right versus 0.34–0.45 where it is wrong. **Repetition is only worth
+remembering if you can tell which repetitions to trust, and four scalars of
+archive structure can.**
+
+**Miss cost is not timidity.** Zero of 6,930–9,738 d1024 events were declined;
+≤ 0.09 % of realised lift was forgone at d32. The real uncounted loss is
+*silent coverage* — 37 k d32 events where the archive had nothing — reported as
+exposure, not as a defect.
+
 ## Integrity
 
 Frozen state_dict shas byte-identical to the published lanes and unchanged
