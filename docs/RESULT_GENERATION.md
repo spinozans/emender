@@ -266,10 +266,32 @@ and on task items.
 
 **Caveat, stated because it bounds the claim:** our N1 (NGM reproduction) run
 was underpowered — 4 LAMBADA items and 0 HellaSwag/ARC items — so its null is
-uninformative rather than a replication failure, and "self-derived re-reading
-works" was *not* earned by that lane. Only "self-derived content aligns,
-external content does not" is supported. A properly powered N1 replication is
-running; the internal-route claim should be read as conditional on it.
+uninformative rather than a replication failure.
+
+**Properly powered N1 (ngpower).** On loglikelihood-scored multiple-choice at
+full set sizes — LAMBADA 5,153, HellaSwag 10,042, ARC-easy 2,376, PIQA 1,838 —
+NGM (λ=0.1, layers 1 & 14, cosine+ReLU) does **nothing**: +0.00, −0.07, −0.13,
++0.16 pp; three-benchmark average **−0.07 pp [−0.22, +0.09]**; only ARC-easy's
+bits delta excludes zero and it is harmful (+0.0047 bits/token). The per-item
+detection floor is now 0.31 / 0.20 / 0.57 pp, i.e. *below* the paper's claimed
+0.5–1.5 pp, so this null is informative. Two things must be said at once:
+
+1. **This is not yet a refutation.** NGM's reported gains are on **generative
+   and code benchmarks scored by sampling** — HumanEval +4.26, GPQA-Diamond
+   +6.56 (v1); LiveCodeBench +3.0, GPQA +3.03 (v2) — under a sampling protocol
+   (T=0.7, top-p 0.8, top-k 20). We measured a different task family. The
+   defensible sentence is "NGM does nothing on loglikelihood-scored MC
+   benchmarks", not "NGM does not replicate". A matched-protocol test is
+   running.
+2. **A power lesson worth keeping.** The 1,000/1,000/500 subsample returned
+   +0.50 / +0.10 / +0.40 pp — the exact "consistent with the paper" pattern one
+   would have reported from a slightly larger but still underpowered run — and
+   it **did not survive** the full sets. Any task-level claim at sub-pp effect
+   sizes must report its detection floor alongside the estimate.
+
+Only the mechanism statistic reproduces cleanly (alignment: self-derived
+0.217/0.198 at L1 vs shuffled 0.074/0.066 and random 0.066/0.077 — same
+ordering as their 0.312/0.137).
 
 ## 11. Gate size is not a lever in generation (gg64)
 
