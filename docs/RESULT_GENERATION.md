@@ -377,6 +377,43 @@ rung, which this machine barely uses — at d1024 the index answers 6.8 % of Pil
 positions and 0.5 % of Common Pile positions. The 5-gram-absence criterion was
 wrong and is retained in the receipt as discarded.
 
+## 13. Why the depth veto works: it is the cheap proxy for phrase-level agreement (nfan)
+
+The kernel evaluated on **N-byte strings** rather than one byte — "what fraction of
+witnesses agree on the whole next N bytes" — was implemented by sampling K
+witnesses from the answering interval and reading N bytes forward from each
+corpus offset (no transport change).
+
+**It is the better support measure, decisively.** Modal share at N=16 scores
+AUC **0.777 (TEST) / 0.813 (CAL)** against the depth-1024 label, where
+distinct-next-byte width scores 0.683 / 0.650 and next-byte modal share
+0.681 / 0.672. The predicted failure is visible exactly where it was predicted:
+at rung 8 the next byte still looks confident (width median 3, modal share
+0.83) while **16-byte agreement collapses to 0.06–0.07**. *Next-byte confidence
+is a mirage at shallow rungs.*
+
+**But it cannot replace the switch,** for two independent reasons. Without the
+depth condition a lone modal ≥ 0.9 threshold commits on 8.7 % of rung-8 and
+2.8 % of rung-4 out-of-index positions whose copies are verbatim-true only
+4.6 % / 2.4 % (aggregate out-of-index fidelity **0.516** versus S3's 0.998).
+With the depth condition it selects **exactly the same positions** —
+`depth==1024 ∧ LCP≥16` and `depth==1024 ∧ modal≥0.9` agree on 891/891 (cal)
+and 904/904 (test).
+
+**And the cost is prohibitive:** 6.4 / 4.2 / 2.7 positions/s for K=16/64/256
+(unbiased), versus ~3,500 queries/s for the shipped ranked walk — three orders
+of magnitude — and the uniform sampler needs a materialised trie node the
+container does not expose (0/8 at rungs 8/16/32/1024; reported as a capability
+gap, not patched). K=64 suffices for the decision (K=64 vs K=256 agree on
+99.99 % of fire decisions).
+
+**The unification:** **depth 1024 is the cheap O(1) proxy for N-byte phrase
+agreement.** That single fact explains three otherwise separate results — why
+the depth veto does all the work (`offswitch`), why more gate features add
+nothing (`gg64`: the information is already captured), and why the learned
+support detector produced a byte-identical committed set (`offswitch` S4). The
+structurally correct switch is also the cheapest one.
+
 ## Conclusion
 
 The archive's **generation** value is verbatim retrieval of what it uniquely
