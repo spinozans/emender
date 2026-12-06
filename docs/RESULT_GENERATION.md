@@ -256,16 +256,29 @@ depend on any task-eval power question:
 | **archive-derived (ours)** | **0.072 / 0.114** | **0.042 / 0.066** |
 | shuffled-archive control | at the same level | — |
 
-**Scope, stated honestly: this is a SINGLE-HOST result.** All of the alignment and
-anisotropy work (this section and `whitengate`) ran on **Qwen3-8B only**. The
-Olmicro-2.7B arm did not run — its remote code needs `transformers` 5.x and that
-lane carried 4.57.3 — and was recorded as an empty cell at the time. (A working
-Olmicro environment has since been found: `micromamba/envs/phage-annot`, transformers
-5.14.1, torch 2.13.0, which loads the family and makes the arm cheap — full LAMBADA
-forward is ~90 s.) Until that arm runs, treat "external content aligns like noise" and
-"a cosine gate is a predictability detector" as **Qwen3-8B findings**, not general
-laws. Olmicro's byte-complete tokenizer and different embedding geometry make the
-generalisation genuinely uncertain.
+**Scope: now a six-point, two-family result (was single-host).** The
+Olmicro-2.7B arm originally did not run (transformers 5.x required; that lane
+carried 4.57.3) and was an empty cell; commit `7998a3f5e` scoped the claim to
+Qwen3-8B. The `olmarm` lane then replicated the full protocol across the **whole
+Olmicro ladder** (275M–2.7B, verify-olmicro-pinned checkpoints, same eight
+documents at every size, mid layer at a fixed fraction of depth). Every
+structural claim reproduces at all five sizes:
+
+- **nginject ordering holds everywhere**: self-derived ≫ archive ≈ shuffled ≈
+  random at both layers, all sizes (2.7B L1: archive 0.018 vs shuffled 0.016;
+  Qwen3-8B imported 0.072 vs 0.069).
+- **Anisotropy split holds everywhere**: embedding matrix isotropic at every
+  size (top-1 0.011–0.019); the cone lives in hidden states.
+- **After whitening, the verdict is unchanged and the gap is ~0**: centred
+  archive-vs-control differences are a few thousandths at the oracle ceiling,
+  straddling 0 in 16 of 20 L1 cells.
+- **Both pre-registered scale priors were falsified** (mine included): the
+  hidden-state cone *weakens* with scale, Spearman **−0.70** (0.246 → 0.062
+  275M→2.7B), and the raw archive cosine tracks it down — exactly what the
+  "raw ≈ cone" mechanism predicts, but in the direction neither of us guessed.
+  Qwen3-8B's cone (0.54) is much stronger than any Olmicro size (≤0.25), so cone
+  strength is host-specific; the *structural* claims are not. A small honest
+  caveat: the 810M rung is a shared-floor outlier, documented in the receipt.
 
 External content sits **at the level of shuffled and random controls**, 2–3×
 below self-derived content: the archive's forecast never enters the subspace
