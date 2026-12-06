@@ -93,6 +93,13 @@ will ask, and because three of these are close neighbours:
   sparsity axis alongside MoE, with a U-shaped allocation law. **Trained in.**
 - **FactorEngram** (arXiv:2609.35578, Sep 2026): n-gram memory factorized into
   shared basis vectors with a basis-level gate α_t; gains at 340M/1B.
+- **Reached production**: Qwen4-35B-A3B (released 2026-12-04) ships ~20.5B
+  parameters of **Per-Layer N-gram Embeddings (PLE)** within its ~56B total —
+  the first major-vendor model family with an in-model n-gram memory in the
+  shipped weights. Noted as the field-level signal; we have not measured it
+  (no Base tier as of this writing, natively multimodal, post-trained only — and
+  its training data postdates our post-cutoff corpus, so the "provably unseen"
+  property fails for this host).
 - **Delta N-gram** (arXiv:2610.31125, Oct 2026): forward-only continual writes
   into a model's *native* n-gram table, base table never modified.
 - **User as Engram** (arXiv:2606.19172): per-user memory as local parametric
