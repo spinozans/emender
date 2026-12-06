@@ -1,0 +1,67 @@
+# Task-level accuracy: the live archive on benchmarks — result (2026-12-06)
+
+*Does attaching the archive change task accuracy? Lane `tasklift3` (closed).
+Receipt: `/mnt/nvme2n1/erikg/emend/tasklift3/RECEIPT.md`. Companion:
+`ladderacc` (in flight) extends to all five Olmicro rungs.*
+
+## The verdict — not a null: active harm, format-masked
+
+| arm | MMLU (4-way) | LAMBADA (open-vocab) |
+|---|---|---|
+| frozen | 0.5405 | 0.68698 |
+| v2-gate (size-mismatched) | −0.5 pp, within noise | **−29.30 pp** [−30.58,−28.00], p≈0 |
+| matched-scale gate | −0.75 pp, within noise | **−45.55 pp** [−46.92,−44.11], p≈0 |
+
+Proper scaling fixes gate calibration; it does **not** make live-archive consult
+safe. The matched gate is *worse* on LAMBADA than the degenerate one. bpb
+explodes in every archive arm (1.24→119–227 on MMLU; 0.31→29–33 on LAMBADA).
+
+## The mechanism, measured three ways
+
+1. **λ saturation is the failure mode.** Benchmark text is the most-witnessed
+   text in any web-scale archive: winner counts exceed anything in the
+   calibration distribution, so any positively-weighted winner feature drives
+   λ→1.0 at effectively every consult position — host-independently (the
+   transferred matched gate saturates identically at 275M and 2.7B).
+2. **The winner feature is unbounded; that is the law.** Corpus-transferable
+   (ρ=+1.000 across corpora at matched size), NOT archive-size-transferable
+   (fit coefficient halves at matched scale, 14.52→7.42 — prediction held —
+   but halving cannot bound an unbounded feature). Deployment requires a
+   bounded/normalized feature or an explicit λ ceiling.
+3. **The MMLU "null" is a format artifact.** The saturated regime destroys
+   gold probability (119–227 bpb) yet flips few 4-way verdicts: ranking
+   survives when the distractor set is fixed. Open-vocabulary LAMBADA
+   collapses on both axes. The scoring-vs-answering divergence is therefore
+   **answer-format-dependent**, and the claim is scoped: constrained-choice
+   tasks mask archive harm; they do not refute it.
+
+## What could not be answered — reported as such
+
+The witnessed×wrong 2×2 is **unanswerable at 100 GB**: all 5153/5153 LAMBADA
+items are archive-witnessed, so there is no un-witnessed contrast. The P2
+cell ("archive supplies the missing string") converted 52/1613 frozen-wrong
+items while the mask destroyed 2399/3540 frozen-right ones.
+
+## Controls
+
+Gate-zero bit-exact in every arm (scored at every position, sha-verified
+gate, 6496 abstentions, +0.000 pp, 0/0 discordant); archive fidelity 6/6 +
+serve cross-checks; determinism and path-equivalence receipts throughout;
+A/A re-batch floors per benchmark (MMLU MDE 0.83 pp; LAMBADA floor 0.28 pp).
+
+## What the paper may claim (and may not)
+
+MAY: the saturation mechanism and one-line law (unbounded winner feature);
+both LAMBADA catastrophes (scaling does not rescue the regime); the
+format-conditional divergence; the bit-exact controls. The decision-level
+lift (top-1 +1–2 pp, net-right ~2:1, gentest) is a **product-regime**
+result — gate fitted at deployment-archive scale — and must not be
+conflated with fresh2-fit gates deployed on 100 GB.
+
+MAY NOT: any positive live-archive task effect under the gates tested; any
+claim that the MMLU noise refutes archive harm.
+
+**Open, inherited by `ladderacc`:** whether a bounded-trust policy (constant
+λ, the kNN-LM baseline; or the original Pile-cal-fitted product-regime gate)
+recovers decision-level lift at 100 GB — and whether item-level lift appears
+at small rungs where the host's residual is largest.
