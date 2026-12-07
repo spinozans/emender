@@ -17,6 +17,7 @@ ladder. Claims are measurements of *behaviour* — the mechanism has prior art
 - [`RESULT_GENERATION.md`](RESULT_GENERATION.md) — generation arc: byte-consistency, the regime switch, the closed internals (14 sections)
 - [`RESULT_OLMICRO_SCALING.md`](RESULT_OLMICRO_SCALING.md) — the Olmicro ladder verification and scaling numbers
 - [`RESULT_TASKLIFT.md`](RESULT_TASKLIFT.md) — the task-level verdict: NOT a null — active harm, format-masked (LAMBADA −29/−46 pp under both gates; MMLU noise is a 4-way ranking artifact); λ saturation measured three ways; the winner-feature law
+- [`RESULT_THINKHOST.md`](RESULT_THINKHOST.md) — thinking host + session archive: the chain is CAPTURED by self-inclusive commits (verbatim-true 9,907/9,907, circularly); API recall 0.537→0.000, 8/8 chains cap without answering; the poison rule is reinforced, not superseded, by S3
 - [`RESULT_KOTAVA.md`](RESULT_KOTAVA.md) — the "never seen before" experiment: honest negative — a 29.6 MB archive of an unseen language *regresses* held-out bpb (+226%); the host beats the citation oracle out-of-corpus; the commit regime's safety holds (0 false commits)
 - [`RELATED_WORK.md`](RELATED_WORK.md) — prior art: infini-gram, PPM, kNN-LM, Bakhtin 2018, He 2021, the 2026 in-model n-gram family
 - [`PLAIN_SUMMARY_OOGEN.md`](PLAIN_SUMMARY_OOGEN.md) — out-of-index generation, plain-language
