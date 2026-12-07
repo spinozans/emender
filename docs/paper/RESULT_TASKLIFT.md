@@ -92,3 +92,27 @@ claim that the MMLU noise refutes archive harm.
 λ, the kNN-LM baseline; or the original Pile-cal-fitted product-regime gate)
 recovers decision-level lift at 100 GB — and whether item-level lift appears
 at small rungs where the host's residual is largest.
+
+## The design law the failure implies (2026-12-06)
+
+**Never build on short continuations: common patterns are precisely what the
+host already has in hand.** The archive at shallow rungs (d4–8) is a smoothed
+n-gram over clichés — millions of winners, a modal next byte — and the neural
+host is a *better* generalizer over that same material (measured: Kotava host
+0.765 vs archive 0.646; LAMBADA host 0.69 vs cliché mode). At deep rungs
+(d≥32) the archive is a *pointer* (interval width 1, vocabgate) — the one
+capability the host lacks. Therefore:
+
+- **Mixture is well-posed only where the archive is a pointer.** Where it is
+  a distribution (shallow), the mixture averages with a worse generalizer.
+- **Winner count is anti-correlated with the archive's comparative
+  advantage.** A 4-gram with 9,060 occurrences is a cliché; a 1024-byte
+  context with one occurrence is a quotation. The gate's `log1p(winner)`
+  feature fires hardest where it should fire least; the depth feature was
+  too weak to veto it. The corrected feature is width-reciprocal (or a hard
+  depth floor).
+- **The generation side already obeys the law** (S3: silent below depth-1024
+  + verifiable LCP); the scoring side does not. Same mechanism, opposite
+  outcomes: in-corpus text (gentest, net-right 2:1) has plentiful deep
+  support — mostly pointer-grade mixture; LAMBADA has zero deep support —
+  all cliché-grade, all harm.
