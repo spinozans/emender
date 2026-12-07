@@ -62,6 +62,25 @@ This is the part we cannot claim, and it is old:
   EMNLP 2022) both motivate per-token coefficients against kNN-LM's single λ;
   the latter introduces per-example formulation and analyses *when* retrieval
   helps.
+- **Prior art for the task-level warning (added 2026-12-06, after our task-pillar
+  measurements):** **"kNN-LM Does Not Improve Open-ended Text Generation"**
+  (arXiv:2305.14625, EMNLP 2023) — closest prior: kNN interpolation's
+  perplexity gains do not carry to open-ended generation; we extend this to
+  *quantified task-item harm* (paired McNemar with A/A floors), to a **sign
+  reversal** (−45.5 pp LAMBADA under a fitted gate; −11.2 pp under constant
+  λ=0.25), and to the mechanism (λ saturation on the most-witnessed text).
+  **"Great Memory, Shallow Reasoning: Limits of kNN-LMs"** (arXiv:2408.11815,
+  NAACL 2025) names the perplexity/reasoning gap. **"Making Retrieval-Augmented
+  Language Models Robust to Irrelevant Context"** (Cuconasu et al., ICLR 2024)
+  and the RALM-robustness line (Mallen et al. 2023, Shi et al. 2024) document
+  retrieval *hurting* when context is misleading — our shallow-support forking
+  result (Kotava; benchmark text at 100 GB) is the suffix-archival version of
+  the same phenomenon, at mixture level rather than prompt level. To our
+  knowledge the **archive-size saturation law** (unbounded winner features →
+  λ→1 host-independently on benchmark text; refit halves the coefficient but
+  cannot bound an unbounded feature) and the **format-conditional divergence**
+  (4-way ranking survives 100–200-bit gold-crushing; open-vocab collapses) are
+  new.
 - **Context-dependent and context-conditional LM adaptation** (Liu et al.,
   Interspeech 2008; Raju et al., Interspeech 2018) predict interpolation
   weights from context features for ASR LM combination.
