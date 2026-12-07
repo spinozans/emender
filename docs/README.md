@@ -16,6 +16,7 @@ ladder. Claims are measurements of *behaviour* — the mechanism has prior art
 - [`RESULT_POSTCUT.md`](RESULT_POSTCUT.md) — post-cutoff lift, controls, value structure, capability law, integrity, caveats
 - [`RESULT_GENERATION.md`](RESULT_GENERATION.md) — generation arc: byte-consistency, the regime switch, the closed internals (14 sections)
 - [`RESULT_OLMICRO_SCALING.md`](RESULT_OLMICRO_SCALING.md) — the Olmicro ladder verification and scaling numbers
+- [`PLAN_MEM_ATTENTION.md`](PLAN_MEM_ATTENTION.md) — the architecture the 12-06 measurements converged on: attention over the archive with alignment-structural weights (placement posterior, multiplicity-discounted); Phase A validates on banked artifacts, Phase B shares the E1/E4 walks
 - [`PLAN_NEXT_EXPERIMENTS.md`](PLAN_NEXT_EXPERIMENTS.md) — the gap-closing set: E1 floor-keeps-value (law completion), E2 Pile-fit gate (confound removal), E3 pure-copy thinking, E4 width-trust, E5 coverage gate, E6 second host, E7 Elo confirmatory, E8 lagged session, E9 half-known stratum, E10 manuscript
 - [`RESULT_ELOGEN.md`](RESULT_ELOGEN.md) — blind pairwise Elo league over banked generations: the ONLY winner above frozen (CI excl. 0) is freshgen-copyS3 (Elo +190.8, BT +1.099 [+0.47,+1.87]); hybrids lose pairwise; the capture arm punished 0/16 (instrument sane)
 - [`RESULT_TASKLIFT.md`](RESULT_TASKLIFT.md) — the task-level verdict: NOT a null — active harm, format-masked (LAMBADA −29/−46 pp under both gates; MMLU noise is a 4-way ranking artifact); λ saturation measured three ways; the winner-feature law
