@@ -141,3 +141,35 @@ lambda=0 must reproduce frozen bit-exactly (hard constraint). 8-9 weights.
 Training data: banked per-position (features, bit-delta) pairs from the cal
 arms. If this head ever needs an embedding input, the design has drifted --
 every feature stays alignment-derived.
+
+## Phase A RESULT (2026-12-07): GO — separation 88–92 pp, and a corrected rule
+
+Measured on 40 docs x 3 windows x matched lengths {8,16,32} per population
+(1,059 windows counted against the 100 GB container), three populations with
+banked opposite outcomes:
+
+| population | med M(8) | med M(16) | med M(32) | presence rule | cliche signature |
+|---|---:|---:|---:|---:|---:|
+| PILE in-corpus (HELPS, +24.9%) | 24,688 | 15 | **1** | **0.93** | 0.00 |
+| LAMBADA (HURTS, −45.6 pp) | 66,504 | 30 | **0** | 0.05 | **0.86** |
+| KOTAVA (HURTS, +226% bpb) | 0 | 0 | 0 | 0.01 | 0.10 |
+
+- presence rule = 1 <= M(32) <= 10; cliche signature = M(8)>1000 AND M(32)==0.
+- separation: pile 0.93 vs lambada 0.05 (**88 pp**), vs kotava 0.01 (**92 pp**).
+
+**Two distinct hurt mechanisms, now measured:** LAMBADA is the *cliche trap*
+(66,504 matches at 8 bytes, zero at 32 — appears known, is not); KOTAVA is
+*absence* (zero at every length). Both are silent under the correct policy.
+
+**The pre-registered rule was WRONG and the failure is the finding:** trusting
+where M <= 10 gives pile 0.93, lambada 0.99, kotava 1.00 — useless, because
+**absence satisfies any rarity threshold.** The corrected rule requires
+PRESENCE (M >= 1) *and* rarity. Design law gains a prerequisite: a witness
+must exist before its uniqueness means anything; the policy must distinguish
+"unheard-of" and "cliche-laden" from "genuine pointer," which means testing
+presence before rarity.
+
+Phase B (GPU): run the arm with the presence-then-rarity rule; use merged
+`xsa places` at the presence length for concentration on the same populations;
+and re-test on a held-out in-corpus case (Phase A's helped corpus was sampled
+from the archived text by construction).
