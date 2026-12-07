@@ -71,8 +71,11 @@ This is the part we cannot claim, and it is old:
   λ=0.25), and to the mechanism (λ saturation on the most-witnessed text).
   **"Great Memory, Shallow Reasoning: Limits of kNN-LMs"** (arXiv:2408.11815,
   NAACL 2025) names the perplexity/reasoning gap. **"Making Retrieval-Augmented
-  Language Models Robust to Irrelevant Context"** (Cuconasu et al., ICLR 2024)
-  and the RALM-robustness line (Mallen et al. 2023, Shi et al. 2024) document
+  Language Models Robust to Irrelevant Context"** (Yoran et al., arXiv:2310.01558,
+  2023) and **"The Power of Noise"** (Cuconasu et al., ICLR 2024,
+  arXiv:2401.14887) — attribution corrected 2026-12-06 after the trust-filtering
+  survey caught the two papers swapped — plus the RALM-robustness line
+  (Mallen et al. 2023, Shi et al. 2024) document
   retrieval *hurting* when context is misleading — our shallow-support forking
   result (Kotava; benchmark text at 100 GB) is the suffix-archival version of
   the same phenomenon, at mixture level rather than prompt level. To our
@@ -81,6 +84,21 @@ This is the part we cannot claim, and it is old:
   cannot bound an unbounded feature) and the **format-conditional divergence**
   (4-way ranking survives 100–200-bit gold-crushing; open-vocab collapses) are
   new.
+- **Prior-art verdicts (trust-filtering survey, 2026-12-06; full detail in the
+  survey receipt):** the **depth-floor/pointer-trust law is ADJACENT BUT
+  DIFFERENT** — closest: infini-gram's sparse-vs-non-sparse two-λ interpolation
+  (arXiv:2401.17377; sparse = our width-1 pointer regime, reported more
+  predictive), van den Bosch's match-length-gated session cache
+  (arXiv:2611.19455), He et al. fertility (arXiv:2109.04212), and **QuCo-RAG**
+  (arXiv:2512.19134, gates when-to-retrieve on corpus frequency via
+  infini-gram) — but none states trust-only-where-distinctive with the
+  measured task-level catastrophe→floor→restoration arc. The **winner-saturation
+  law: NOT FOUND** (frequency-harm direction supported by the Long-Tail Crisis,
+  arXiv:2503.22426 — kNN-LM helps high-frequency tokens, not the tail — and
+  Wang et al. 2305.14625); the **self-capture loop at retrieval time: NOT
+  FOUND** (model-collapse training loops are the adjacent family);
+  **witnessed-not-known as a principle: NOT FOUND** (entity-popularity gating,
+  Mallen 2212.10511, is adjacent). Towell 2026: UNVERIFIED (unlocatable).
 - **Context-dependent and context-conditional LM adaptation** (Liu et al.,
   Interspeech 2008; Raju et al., Interspeech 2018) predict interpolation
   weights from context features for ASR LM combination.
