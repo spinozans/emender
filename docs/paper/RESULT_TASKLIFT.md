@@ -126,4 +126,4 @@ prediction was "returns to frozen within noise" -- the actual result exceeds
 it: the pointer positions (1.66% of positions, d>=32) carry a genuinely
 positive lift while the clich positions stay silent. **The complete arc:
 -31.5 pp (saturating gate) -> +0.78 pp with a zero-loss ledger (depth floor),
-from one policy line.** Confirmation at 2.7B pending.
+from one policy line.** Confirmation at 2.7B (2026-12-06, landed): 0.6870 -> 0.6936 = **+0.66 pp**, CI [+0.4,+0.9], p=1.2e-10, **flips 34 gained / 0 lost**, bpb 0.313 -> 0.307 (improved). The law replicates at the top of the ladder: catastrophe (-45.6 pp) becomes a uniformly positive, zero-loss gain under the floor.
