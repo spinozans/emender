@@ -116,3 +116,14 @@ capability the host lacks. Therefore:
   outcomes: in-corpus text (gentest, net-right 2:1) has plentiful deep
   support — mostly pointer-grade mixture; LAMBADA has zero deep support —
   all cliché-grade, all harm.
+
+## The fix, measured at full n (clichefloor, 2026-12-06)
+
+275M LAMBADA, depth-floored (lambda=0 below rung 32, gate unchanged above),
+n=5153: **0.4097 -> 0.4174 = +0.78 pp, CI [+0.5,+1.0], p=1.8e-12; flip ledger
+40 gained / 0 lost; bpb 0.630 -> 0.620 (improved).** The pre-registered
+prediction was "returns to frozen within noise" -- the actual result exceeds
+it: the pointer positions (1.66% of positions, d>=32) carry a genuinely
+positive lift while the clich positions stay silent. **The complete arc:
+-31.5 pp (saturating gate) -> +0.78 pp with a zero-loss ledger (depth floor),
+from one policy line.** Confirmation at 2.7B pending.
