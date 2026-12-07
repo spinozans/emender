@@ -90,3 +90,54 @@ walks — three weighting schemes for one attention, the E1/E4 lane extended.
 3. If both hold: mem-attention supersedes the floor and the gate as the
    shipping policy, and the paper gets its architecture section — attention
    over external memory, weighted by alignment.
+
+## The precise formulation (v1, 2026-12-06)
+
+**Objects.** Working text x_1..x_t; archive documents D. A MEM m = (span
+[j-L_m+1..j] in the working text, placements P_m = set of (doc, region),
+multiplicity M_m = |P_m|); maximal = cannot be extended in either direction
+while keeping M_m >= 1.
+
+**Streaming state** (all O(1)-ish per byte):
+- Active set S_t: MEMs currently extending (typically 1-5).
+- Evidence accumulator E_t: doc -> mass, top-N cap (N=32 default), reset at
+  document boundaries, slow decay optional (ctxnovel: no decay needed <=8KB).
+
+**Update, per incoming byte x_t:**
+1. *Extend:* each m in S_{t-1} whose placements' next byte equals x_t extends
+   (L_m += 1; placements narrow; M_m may shrink toward 1).
+2. *Kill + deposit:* each failed MEM deposits evidence to every document it
+   landed in:  E_t[d] += w_m, with w_m = L_m / M_m (default; the flat variant
+   w_m = 1/M_m is pre-registered as the A/B choice, selected in Phase A by
+   separation quality).
+3. *Seed:* the consult ladder supplies rung depth d_t and winner set W_t; a
+   new MEM is seeded iff d_t >= d_min (default 4).
+
+**Posterior.** pi_t(d) = E_t[d] / sum_d' E_t[d']; concentration
+C_t = max_d pi_t(d); entropy H_t = -sum pi_t log pi.
+
+**Byte vote.** For docs passing the concentration test:
+v_t(b) = sum_{d : pi_t(d) >= pi_min} pi_t(d) * q_d(b), where q_d = the
+normalized continuation distribution of d's aligned region (its winner set
+at the active chain's rung).
+
+**Speech rule (parameter-free policy):**
+- COMMIT if C_t >= C_min AND region width w_t = 1: S3 block copy for the
+  aligned span (inherited rule: LCP>=16, depth>=1024); no per-byte
+  re-decision inside the block.
+- SILENT if H_t >= H_max: no mixture; seeding continues.
+- MIX otherwise: lambda_t = lambda_max * C_t / w_t (capped at lambda_max,
+  default 0.5);  p'(b) = (1-lambda_t) p_host(b) + lambda_t v_t(b).
+
+**Parameters (all structural; defaults fixed in Phase A):** d_min=4, N=32,
+w_m = L_m/M_m, C_min, H_max, lambda_max=0.5, S3 inherited.
+
+**Trained adapter (Phase C only if Phase A says thresholds lose value):**
+a single logistic head on per-position structural features
+f_t = [log C_t, H_t, log(mean active L), log(mean M), w_t,
+log winner-mass-share, host surprise, d_t]  ->  lambda_t = sigmoid(g(f_t)),
+capped at lambda_max; commit rule unchanged (structural, never learned);
+lambda=0 must reproduce frozen bit-exactly (hard constraint). 8-9 weights.
+Training data: banked per-position (features, bit-delta) pairs from the cal
+arms. If this head ever needs an embedding input, the design has drifted --
+every feature stays alignment-derived.
