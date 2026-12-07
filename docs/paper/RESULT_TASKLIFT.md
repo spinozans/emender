@@ -16,6 +16,33 @@ Proper scaling fixes gate calibration; it does **not** make live-archive consult
 safe. The matched gate is *worse* on LAMBADA than the degenerate one. bpb
 explodes in every archive arm (1.24→119–227 on MMLU; 0.31→29–33 on LAMBADA).
 
+## The errors, concretely — and what "witnessed" really meant (2026-12-06)
+
+Direct container queries settle why the archive destroys LAMBADA. A sample
+item (prompt ends "…his mouth curved in a confident grin, I don't care
+about", gold " signs"):
+
+| query (xsa --count on pile-head100.sxi2) | occurrences in 100 GB |
+|---|---:|
+| "his mouth curved in a confident grin" | **0** |
+| "curved in a confident grin" | **0** |
+| "I don't care about signs" | **0** |
+| "care about signs" | 2 |
+| "about signs" | 416 |
+| "I don't care about" | **9,060** |
+
+**The LAMBADA books are not in the head-100 GB of the Pile at all** — the
+book components sit later in the 1.3 TB stream. What the archive "knows" at
+these positions is the *cliché*, not the *book*: a generic 4–16 byte context
+with thousands-to-millions of occurrences. The winner feature reads those
+as deep witness; λ saturates; the mask commits to the corpus's modal
+continuation of a common phrase ("I don't care about" → the mode is "it"/
+"the", not the author's " signs"). The earlier "all 5,153 items witnessed"
+was technically true and substantively empty: **witnessed ≠ known; the witness
+criterion (any position answered) is satisfied by clichés alone.** This is
+the worst possible configuration: enough common phrasing to trigger maximal
+trust, no actual content to justify it.
+
 ## The mechanism, measured three ways
 
 1. **λ saturation is the failure mode.** Benchmark text is the most-witnessed
