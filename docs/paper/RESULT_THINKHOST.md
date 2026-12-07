@@ -57,3 +57,17 @@ scope-checking.
   **refuted in the collapse direction**; task2 half still running.
 - (d) "memory not ideas; no structural degeneration" — refuted: the archive
   captured the chain's structure entirely.
+
+## Update — the compliant config (thinkhost2, assembled 2026-12-06)
+
+Material-only scope (chain never indexed) removes the capture mode
+(`copies=0` in every row) — **and the chain still collapses**: task1 final
+answers 17/20 -> 6/20, API recall 0.537 -> 0.138; task2 12/12 -> 0/12, all
+twelve capped at 4096 with loop8 0.952. The route is different, the
+destination identical: **the byte-consistent MASK spends the chain's budget**
+(mask share 0.94 of positions on task2). Two configs, two mechanisms, one
+conclusion: **material-only scope is necessary but not sufficient — the mask
+itself must go.** Every arm that blends loses (here, Kotava, LAMBADA scoring,
+the Elo league); every arm that points-and-commits or stays silent wins or
+ties. The pure-copy thinking arm (material-only + S3, no mask) is plan item E3
+and remains the one untested combination.
