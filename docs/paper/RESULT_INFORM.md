@@ -126,3 +126,32 @@ Both were assembly bugs. The model was capable of the task the whole time.
    assumed.
 3. **Scale**: the same pipeline against a GB-scale corpus in a domain the model
    half-knows, which is where retrieval quality and pointer density interact.
+
+## Retriever comparison on prose questions (12 items, paired; oracle ceiling 12/12)
+
+| retriever | correct | note |
+|---|---:|---|
+| frozen (no archive) | **0 / 12** | guesses; the constants/facts are invented |
+| MEM-crib (maximal-exact-match, length²/count weighting, one batched query) | **2 / 12** | 89-113 ms/question, ~90 patterns, **real-time capable** |
+| contiguous-phrase scoring (hand-rolled) | **3 / 12** | stopword-stripped "phrases" return nothing; fixed |
+| **BM25** | **7 / 12** | ordinary lexical ranking, ~20 lines, no model |
+| hybrid BM25 + Qwen3-8B mean-pooled embeddings | **7 / 12** | embeddings added **nothing** over BM25, and needed an offline pass |
+| **oracle retrieval** | **12 / 12** | the passage is known to contain the answer |
+
+### The structural limit of exact-pattern retrieval, measured
+
+MEM-crib underperforms plain BM25 on *paraphrased* questions, and the per-item
+counts say why: only **1-10 of 40-90 question patterns occur in the corpus at
+all** (`qa04`: 1 pattern, 4 occurrences). A question written in prose shares
+few contiguous 8-40 byte spans with the document that answers it. Exact patterns
+are a precision instrument that fires when text repeats — which is precisely the
+identifier/verbatim/quote regime (20/20 there), not prose search.
+
+### Operational finding for the operator's constraint
+
+Retrieval must be computed during generation, not from a precomputed vector pass.
+Measured: MEM-crib is 89-113 ms per question as ONE batched suffix-index call
+(~90 patterns, 90-103 occurrences), with no offline stage and no second index.
+The embedding arm required embedding 2,500 chunks before any retrieval could
+happen — disqualifying on the real-time requirement *and*, per the table above,
+worthless on merit.
