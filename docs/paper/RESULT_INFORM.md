@@ -325,3 +325,34 @@ or re-asking does not find it.
 - Honest limits: n=12, one corpus, one host, v1 re-forwards without a KV cache
   so the tok/s figures are pessimistic for the firing arms; a cache-based
   implementation would narrow the speed gap but not the accuracy one.
+
+## (A) Answer confirmation: a negative, with the mechanism identified
+
+Idea: after answering, verify the answer against the source using exact matching
+(40 us per query, no model) and use that as a trust signal — retrieval informs,
+exact matching confirms.
+
+Two formulations, both measured on the 12 prose questions:
+
+| formulation | result |
+|---|---|
+| "does the answer string appear in the retrieved passage?" | **12/12 cited**, including both WRONG answers — no discrimination |
+| "does the answer co-occur (within ±300 chars) with the question's distinctive terms anywhere in the corpus?" | correct mean **4.40** vs wrong mean **5.00** of 8 terms — **inverted, no signal** |
+
+**Why it fails, and why that is informative:** every answer here is a bare number
+(`8`, `2`, `32`, `1`, `0.9`, `61`). A single digit occurs thousands of times in a
+2.5 MB homogeneous corpus (`8` occurs 13,052 times; `2` occurs 24,950), and the
+questions' terms — lane names, "index", "protocol" — are ubiquitous by
+construction. Exact confirmation can only discriminate when the matched string is
+DISTINCTIVE.
+
+That is the same law as three earlier results: the MEM-crib failing on prose
+(patterns too common), the cliché trap in task-lift (winner counts high, meaning
+low), and the verbatim 20/20 success (identifiers are unique). **Exact matching
+has power in proportion to the distinctiveness of what is matched** — so
+confirmation is the right tool for identifiers, code and quotes, and the wrong
+tool for numeric answers over a single-domain corpus.
+
+Consequence for design: do not gate numeric answers on exact presence. Use the
+model's own likelihood over candidate answers instead (see the answer-fork
+experiment).
