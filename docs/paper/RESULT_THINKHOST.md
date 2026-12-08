@@ -71,3 +71,19 @@ itself must go.** Every arm that blends loses (here, Kotava, LAMBADA scoring,
 the Elo league); every arm that points-and-commits or stays silent wins or
 ties. The pure-copy thinking arm (material-only + S3, no mask) is plan item E3
 and remains the one untested combination.
+
+## Final, complete (2026-12-08, all 64 arm-samples banked)
+
+The chain-inclusive config finished overnight. Full paired result:
+
+| task | final answers, frozen → session | paired | capped at 4096 | loop8 |
+|---|---|---|---:|---:|
+| task1 (dep code) | **17/20 → 0/20** | 0 gained / 17 LOST | 15% → **100%** | 0.571 → 0.838 |
+| task2 (long-doc QA) | **12/12 → 0/12** | 0 gained / 12 LOST | 0% → **100%** | 0.402 → 0.953 |
+
+API-name recall 0.537 → **0.000**. Not one item improved; 29 of 32 parallel
+answers destroyed; every single chain spent its entire 4096-token budget
+without producing an answer. The "material-only" config (previous section)
+lost 13 of 20 and 12 of 12 — same direction, slightly less extreme, with the
+mask rather than self-capture as the mechanism. **Both configurations are
+catastrophic; the difference is only which mechanism consumes the budget.**
