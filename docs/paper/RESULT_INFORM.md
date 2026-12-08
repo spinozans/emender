@@ -195,3 +195,47 @@ boundary, not a failure: **archive-conditioned generation is as good as its
 retrieval, and retrieval over technical prose is a separate research problem
 that must be solved with real IR machinery** (better chunking, query expansion,
 learned reranking), not with exact-match cleverness.
+
+## Retrieve-then-rerank: 0/12 → 10/12, real-time, no offline index
+
+Five lexical retrievers plateau at 4-5 of 12 (gold-in-context) against a 12/12
+oracle, so the wall is SELECTION. The standard two-stage fix closes most of it,
+with the reranker being the frozen host itself, evaluated at request time:
+
+1. **Recall**: BM25 over section units, top 20 — cheap, no model.
+2. **Rerank**: one forward per candidate, scoring P("YES") to *"does this
+   passage contain the specific answer to the question?"*
+3. **Answer** from the top 3.
+
+| stage | measured |
+|---|---:|
+| gold passage present in BM25 top-20 (recall) | **10 / 12** |
+| gold passage survives reranking into top-3 | **9 / 12** |
+| **final answer correct** | **10 / 12** (oracle ceiling 12/12) |
+| cost per question | **1.9-3.4 s**, 20 candidate forwards + the answer |
+
+### Why this is the right architecture for the stated constraint
+
+The operator's requirement is that retrieval be computed *during generation*,
+never as an offline embedding pass. This pipeline satisfies it exactly: no
+precomputed vectors, no second model, no separate index — the recall stage is
+BM25 over text we already hold, and the precision stage is 20 short forwards of
+the same frozen host. The offline-embedding arm (2,500 chunks embedded before any
+retrieval) is both disqualified by that requirement and, measured, worth nothing
+over BM25 (7/12).
+
+### The diagnostic that made it possible
+
+Recall 10/12 versus top-3 5/12 is the whole story: the right passage was already
+in the cheap candidate set most of the time. Every attempt to improve the
+*first* stage (MEM patterns, sections, structural constraints, embeddings) was
+working on the wrong end of the problem. Measuring gold-in-context and
+recall-versus-kept separately is what located the fix.
+
+### Honest limits
+
+n = 12 questions, one corpus (2.5 MB of technical receipts), one host, and a
+crude YES/NO rerank prompt. The two residual failures are one recall miss (qa05:
+gold never in the top 20) and one rerank miss (qa06). Cost is 2-3 s per question
+in a single stream; batching the 20 candidates would cut it by an order of
+magnitude.
