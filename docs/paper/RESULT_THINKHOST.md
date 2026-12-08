@@ -87,3 +87,37 @@ without producing an answer. The "material-only" config (previous section)
 lost 13 of 20 and 12 of 12 — same direction, slightly less extreme, with the
 mask rather than self-capture as the mechanism. **Both configurations are
 catastrophic; the difference is only which mechanism consumes the budget.**
+
+## RETRACTION (2026-12-08, after reading the actual generations)
+
+**The accuracy numbers above are not a valid measurement of the archive, and
+the task2 comparison is WITHDRAWN.** Reading the chains rather than the
+metrics shows the session arm's text is *corrupted*, not degenerate:
+
+| item | arm | text |
+|---|---|---|
+| qa01 | frozen | "Okay, let's try to figure out this question. The user is asking about the ctxindex lane's receipt in the Q2 protocol…" (clean) |
+| qa01 | session | "ich is the **numberseduced** from the index bytes in the archive of **tracted ations** (2.7b MB). First step is to located the **relevantaryst**…" (fused words) |
+| dep01 | frozen | terminates correctly with `def solve(...)` after 6,060 bytes |
+| dep01 | session | one paragraph repeated **69x** to the cap (16,812 bytes, 26 distinct lines) |
+
+**Cause (this lane's defect, ours):** the forcing path tests candidate tokens
+with `consistent_ids(pred)` — byte-prefix consistency against the archive's
+predicted bytes — with **no word/token-boundary state**. On a token-level host
+this permits tokens that begin mid-word, so forced spans are recomposed without
+their separators ("numbers" + "educed"). `tokfix` established the byte-level
+version of this discipline for the byte host; this lane reused the machinery on
+Qwen3-8B and did not re-derive the boundary guard.
+
+**Consequences, stated plainly:**
+1. The task2 half of the table above is invalid — it scored malformed text.
+2. The task1 loop (69x) is a real degeneration and is consistent with the
+   previously measured poison rule, but its 0/20 figure is contaminated by the
+   same path and must not be quoted as an archive effect.
+3. **"The mask itself must go" — my earlier conclusion — is now SUSPECT:** it
+   may be measuring this glue defect rather than a property of masking. Any
+   claim about the mask regime on token hosts requires a boundary-correct
+   implementation first.
+4. **Not affected:** the shipped S3 path (prompt-only scope, verified
+   span-commit, byte-exact copy) which measured fidelity 1.000 and won the Elo
+   league. It never forces mid-word token sequences; it commits verified spans.
