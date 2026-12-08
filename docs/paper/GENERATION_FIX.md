@@ -123,3 +123,46 @@ Implementation status: pointer gate, anti-echo, and prefix-exact commit exist
 in `thinkhost/tokenmix.py`; the **two-archive overlay is not yet wired** — the
 current processor queries the session index only, which is why the gate never
 fires. That wiring is the next step, not a research question.
+
+## Two-archive wiring: built, runs, and the gate stays silent for a measured reason
+
+`thinkhost/tokenmix.py` + `thinkhost/pilecontainer.py` now attach a **base
+corpus** (`xsa branches --serve`, the serve frame is already the Container
+interface: `answer(ctx) -> count, children[(byte,count)]`) under the session
+index, with the pointer test applied **per context length, longest first**
+(8..32), session preferred when it qualifies.
+
+Instrumented on a real chain from task2 (question about our own project docs):
+
+```
+L=32..12   base_count=0          <- the Pile has no 12-byte match
+L=10       base_count=195   kids=24  top=0.46
+L=8        base_count=281   kids=28  top=0.47
+```
+
+Both archives fail the pointer test, correctly, and the gate stays silent:
+
+- the chain is about **our own jargon** (ctxindex, receipts/Q2, lag arm) —
+  absent from the Pile beyond ~10 bytes;
+- the session material is 2.5 MB — too small to collapse at 12+ bytes.
+
+So the two-archive machinery works; the *material* does not exist in a form
+that supports pointer-grade generation for this task. That is a property of
+the corpus, not of the plumbing.
+
+### What this implies for making generation good
+
+Pointer-grade generation needs the archive that contains **the domain being
+written about**, at enough scale to collapse continuation sets at L≈12-16:
+
+| task | archive that can point | note |
+|---|---|---|
+| reproduce/quote a document | that document, indexed alone (deep, dense) | S3 copy: already measured, wins the judged league |
+| continue in-house jargon/code | **the in-house corpus at scale** (GBs, not MBs) | 2.5 MB cannot collapse |
+| continue general prose | 10-100 GB web corpus | measured: collapses at L≈16 |
+| reason about material | none — chains don't repeat material | measured: depth 4, gate silent |
+
+The practical rule: **size the archive to the domain of the text you want
+generated.** A handful of MB is enough for verbatim reproduction (dense,
+self-similar) and not enough for composition; a 100 GB corpus is enough for
+general prose and useless for in-house jargon.
