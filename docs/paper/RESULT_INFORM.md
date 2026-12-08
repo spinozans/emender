@@ -155,3 +155,43 @@ Measured: MEM-crib is 89-113 ms per question as ONE batched suffix-index call
 The embedding arm required embedding 2,500 chunks before any retrieval could
 happen — disqualifying on the real-time requirement *and*, per the table above,
 worthless on merit.
+
+## Retrieval selection is the bottleneck: four retrievers, measured on gold-in-context
+
+The decisive metric is not the final answer but **"did the inserted text contain
+the gold span at all"** — it separates retrieval failure from reading failure,
+and the model reads perfectly (oracle 12/12).
+
+| retriever | gold-containing passage inserted | final answer correct |
+|---|---:|---:|
+| oracle (gold passage by construction) | 12 / 12 | **12 / 12** |
+| BM25 over 1 kB chunks (flat) | **5 / 12** | 7 / 12 |
+| BM25 + Qwen3-8B embeddings (hybrid) | — | 7 / 12 |
+| struct-constrained BM25 (path-matched docs) | 4 / 12 | — |
+| MEM-crib, patterns of the question | **0 / 12** | 2 / 12 |
+| MEM-crib, patterns of the model's own 60-token seed | **0 / 12** | 2 / 12 |
+
+### What this rules out, with numbers
+
+- **Exact-pattern retrieval is not a general retriever.** It never once placed
+  the gold passage in context, on either the question or the model's emerging
+  text — even though the emerging-text variant *did* find more matches
+  (13 vs 9 patterns hit on qa01). More matches, wrong regions: the patterns
+  point at generic sections, not the answering one.
+- **A general LLM's mean-pooled embeddings are worthless here** (7/12, identical
+  to BM25) and require an offline pass over every chunk, violating the
+  real-time requirement twice over.
+- **Naive structural constraint is too permissive to help** (4/12): matching any
+  long question token against a file path selected 61-66 of 234 documents.
+- **The mechanism is not in question.** Give the model the right passage and it
+  answers every item; the entire loss is selection.
+
+### Where the frontier actually is
+
+Getting one passage into the top 3 of 234 documents from a paraphrased prose
+question is an ordinary information-retrieval problem, and none of the four
+hand-rolled approaches above solves it. The honest statement for the paper is a
+boundary, not a failure: **archive-conditioned generation is as good as its
+retrieval, and retrieval over technical prose is a separate research problem
+that must be solved with real IR machinery** (better chunking, query expansion,
+learned reranking), not with exact-match cleverness.
