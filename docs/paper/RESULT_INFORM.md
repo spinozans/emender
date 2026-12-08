@@ -261,3 +261,32 @@ The batched version ran without error and scored `kept 1/12, substance 3/12`
 versus 9/12 and 10/12 unbatted. Only re-measuring accuracy next to latency
 exposed it; a "faster" implementation that silently reads the wrong position is
 exactly how a working architecture gets declared broken.
+
+## Continuous mode: retrieval firing during generation (v1)
+
+The operator's architecture: a process that can consult the corpus at ANY token,
+firing occasionally rather than once per question, with the firing rate tuned so
+memory is accessed at a rate appropriate to the task. v1 keeps ONE trigger rule
+so results are attributable to the *firing* idea rather than to task heuristics.
+
+Per token we already have the logits, so "the model is unsure" is one softmax
+away: fire when `p(top1) < 0.35` for 3 consecutive tokens, at most 3 times per
+answer, with a 25-token cooldown. On firing: query with the question plus the
+last 200 generated characters, BM25 → 20 candidates → batched rerank → append the
+best 2 passages as context → continue. No backtracking (appending keeps the
+context valid; earlier text stays in view, so the model can still self-correct).
+
+### Result 1 — SURPRISE IS NOT A TRIGGER (clean negative)
+
+| arm | firings across 12 questions | correct |
+|---|---:|---:|
+| surprise trigger | **1** | **5 / 12** |
+| one-shot retrieval (context before answering) | 12 | **10 / 12** |
+
+Across 12 questions the uncertainty trigger fired **once**. The model is
+**confidently wrong**: `p(top1)` essentially never falls below 0.35, even while
+inventing a value it does not have (`qa01` answered "8 bytes" with no retrieval
+at all). Its own confidence carries no information about whether it knows the
+fact — so any trigger must come from outside the model: question detection,
+entity/number gaps, or structural position. That is a decisive finding for the
+continuous-memory design, and it is the reason v1 needs a control arm.
