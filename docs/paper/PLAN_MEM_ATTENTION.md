@@ -212,3 +212,36 @@ architecture, and the anchored path makes it cheap enough to run at scale.
    blocking; do it if narrow-interval attribution becomes routine.
 3. Deployment-scale corpora build at 1/64 trivially (minutes), so the product
    path never depends on the 100 GB research container.
+
+## FALSIFICATION 2026-12-08 — the posterior is not an independent channel
+
+Measured with sxgc's new `serve --docs-sample` on our 1/1024 container,
+8-byte contexts (wide intervals), K=64, 20 contexts per population:
+
+| population | banked outcome | occupied docs / 64 | gini | entropy |
+|---|---|---:|---:|---:|
+| insider (archived) | HELPS +24.9% | **64** | 0.000 | 6.00 |
+| domain-prior (Pile outside the 100 GB prefix) | HELPS +17% cell | **64** | 0.000 | 6.00 |
+| cliche (LAMBADA) | HURTS −45.6 pp | **64** | 0.000 | 6.00 |
+
+**Placement is uniformly spread across the archive for all three populations
+at short lengths** — every one of 64 samples lands in a distinct document, in
+the in-corpus case as much as the cliche case. Therefore the earlier claim in
+this document ("only the placement posterior separates helpful domain prior
+from harmful cliche") is **FALSE as stated**.
+
+What separates them is **presence of a deep match** (Phase A: 88-92 pp,
+presence-then-rarity). The posterior is informative only in the NARROW regime
+(small match set, one-to-few documents) — which is exactly the pointer regime
+the depth rule already identifies. So the document posterior is a *redundant
+view* of the narrow/wide distinction, not a new channel.
+
+Architecture after the correction: the channels are (a) **presence/depth**
+(silence vs pointer), (b) **width** (1 = commit), (c) **multiplicity**
+(freshness). The "domain prior" benefit, if real in generation, lives in the
+continuation *distribution* of domain-matched documents — it must be tested by
+sampling continuations, not documents.
+
+Cost datum: on 1/1024 anchored mode needs >= ~1M rows of interval (0.04 s/req
+wide vs 1.2-10 s/req narrow); a 1/64 rebuild (overnight) moves the narrow case
+into the fast path and does not change the conclusion above.
