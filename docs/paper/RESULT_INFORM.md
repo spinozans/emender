@@ -15,6 +15,27 @@ Item-level: every one of 20 items, across 10 modules, reproduced the requested
 definition character-for-character (8-122 output tokens; medians: 8 tokens for a
 constant, ~100 for a class body).
 
+## Comprehension, not transcription (paired, 20 items)
+
+Same modules, same invented constants, but the question now requires **reading a
+value and computing** it: *"using the value defined in the excerpt, what is
+`NAME * 3 + 1`?"* The answer appears nowhere in the material, so copying is
+impossible.
+
+| arm | exact answers |
+|---|---:|
+| frozen (no excerpt) | **0 / 20** — guesses: 4879, 43, 1000, 43, 43, 49 … |
+| **retrieve → insert** | **18 / 20** (3-4 output tokens each) |
+
+The two misses are arithmetic slips, not retrieval failures: `dep06` answered 69
+for `3*23+1` (dropped the +1), `dep14` answered 30 for `3*59+1`. Both had the
+constant in front of them.
+
+**This is the strongest result in the programme on a task metric**: a frozen host
+that cannot know these constants at all moves to 90% correct when the archive
+supplies the passage — and the mechanism is retrieval plus reading, not
+transcription.
+
 ## What this establishes
 
 **The archive can inform.** The earlier claim — "an exact-match archive confirms
