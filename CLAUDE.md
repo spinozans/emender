@@ -74,8 +74,9 @@ never report "training remains active" without fresh process and progress
 checks. On recovery, verify death and broker state, load the last complete
 atomic checkpoint, retain its hash/state, and receipt the unsaved span honestly.
 
-## Agent mesh identity (standing)
+## Agent mesh identity (per session, no machinery)
 
-On session start, call `agent_comms` action "update" name `emender` (the basename
-of this project directory). Names reset on every restart; this line makes the
-convention self-healing.
+Mesh names and rooms are per session. After a restart, once: `agent_comms`
+action "update" name `emender`, then join the project room. Authority:
+agent-mesh-runbook SETUP.md §Names (commit c1013a6 dropped per-directory
+AGENTS.md machinery; the harness supplies the name at launch).
