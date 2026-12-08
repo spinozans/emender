@@ -45,35 +45,44 @@ the prompt, the same index supplies facts the host does not have, and the host
 transcribes them exactly where it previously confabulated (`BRAID_SEED = 1024`
 with `= 7` in context, in the broken variant).
 
-## Natural-language retrieval over a real corpus: weak, and that is the diagnosis
+## Natural-language retrieval over a real corpus: the mechanism is perfect,
+## retrieval is the bottleneck (corrected 2026-12-08, twice)
 
-Same pipeline, but the query is prose and the corpus is 2.5 MB of project
-receipts (12 questions, paired):
+Same pipeline, prose questions, 2.5 MB of project receipts, 12 questions paired
+against frozen. Scored on **substance** (every number/identifier of the gold must
+appear in the answer), because the model paraphrases and a gold-substring test
+scores correct answers as failures — that mistake produced two wrong tables
+before it was caught, and both are recorded here rather than quietly replaced.
 
-| arm | correct answers |
-|---|---:|
-| frozen | 0 / 12 |
-| retrieval (contiguous phrase + term scoring) | **2 / 12** |
+| arm | substance-correct | (gold-substring) |
+|---|---:|---:|
+| frozen | **0 / 12** | 0 / 12 |
+| phrase retrieval (hand-rolled) | **3 / 12** | 2 / 12 |
+| **BM25 retrieval** | **7 / 12** | 5 / 12 |
+| **oracle retrieval** (chunk known to contain the gold) | **12 / 12** | 6 / 12 |
 
-Both hits were short numeric facts ("4 prompts", "61%"). One miss is diagnostic
-rather than mysterious: the gold `K = 8` **is in the corpus**, but neither
-retrieved passage contained it, and the model answered *"not specified in the
-provided text"* — correct behaviour on wrong context.
-
-Two retrieval bugs were fixed even to reach this number: stopword-stripped
-"phrases" are not contiguous and returned **zero** hits; and taking the first
-located position in suffix-array order fetched windows that did not contain the
-target. The remaining failure is **ranking**: naive phrase + term-count scoring
-leaves the right passage outside the top 3 of ~60-100 candidates.
-
-The retrieval-quality gradient across the three families is therefore the
-finding:
+**Oracle retrieval answers every question correctly.** So the archive informs
+perfectly when the passage is present; the entire loss is ranking. The gradient
+across interfaces is then unambiguous:
 
 | query given | corpus | correct |
 |---|---|---:|
 | exact identifier handed over | 1 KB module | **20 / 20** exact |
-| exact identifier handed over | 1 KB module | **18 / 20** (comprehension) |
-| prose question | 2.5 MB receipts | **2 / 12** |
+| exact identifier handed over | 1 KB module | **18 / 20** comprehension |
+| prose question, BM25 retrieval | 2.5 MB receipts | **7 / 12** |
+| prose question, ORACLE retrieval | 2.5 MB receipts | **12 / 12** |
+| prose question, no archive | 2.5 MB receipts | **0 / 12** |
+
+### Corrections on the record
+
+1. First table said retrieval gets 2/12 → it was 3/12 on substance; the scorer
+   was testing phrase containment.
+2. Second reading concluded "reading/extraction is the bottleneck, not ranking"
+   from an oracle score of 6/12 → that 6/12 was the same scorer artefact. The
+   true oracle score is 12/12, which restores the original claim.
+
+Moral, for the third time tonight: a metric that disagrees with the decoded text
+is a broken metric. Every correction above came from reading the answers.
 
 ## What it does NOT establish (the honest caveats)
 
