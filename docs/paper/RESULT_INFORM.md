@@ -239,3 +239,25 @@ crude YES/NO rerank prompt. The two residual failures are one recall miss (qa05:
 gold never in the top 20) and one rerank miss (qa06). Cost is 2-3 s per question
 in a single stream; batching the 20 candidates would cut it by an order of
 magnitude.
+
+## Batching the reranker (and one more self-inflicted bug)
+
+20 candidates share the question prefix; only the passage differs, so the rerank
+is one forward with a batch dimension, not 20 forwards.
+
+| implementation | recall | kept | substance | latency/question |
+|---|---:|---:|---:|---:|
+| sequential (20 forwards) | 10/12 | 9/12 | 10/12 | 2,700 ms |
+| **batched** (2 forwards of 10) | 10/12 | 9/12 | **10/12** | **2,108 ms** |
+
+**Accuracy identical, 22% faster — so the rerank forwards were never the
+bottleneck.** The remaining 2.1 s is elsewhere (tokenising ~14 k characters of
+candidate passages per question, plus answer generation) and must be profiled
+rather than assumed.
+
+**Bug caught by the accuracy check (tenth of the programme, all ours):** with
+right-padding, `logits[:, -1]` is the last PAD slot, not the final real token.
+The batched version ran without error and scored `kept 1/12, substance 3/12`
+versus 9/12 and 10/12 unbatted. Only re-measuring accuracy next to latency
+exposed it; a "faster" implementation that silently reads the wrong position is
+exactly how a working architecture gets declared broken.
