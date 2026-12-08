@@ -356,3 +356,45 @@ tool for numeric answers over a single-domain corpus.
 Consequence for design: do not gate numeric answers on exact presence. Use the
 model's own likelihood over candidate answers instead (see the answer-fork
 experiment).
+
+## (B) Fork the answer, not the passage: a negative, and why
+
+Idea: passage ranking is a proxy; rank the ANSWER instead. Generate an answer
+from each of the top-5 passages (cheap, short), then choose among them.
+
+| selection rule | correct |
+|---|---:|
+| single: answer from the reranker's top-1 passage | **9 / 12** |
+| fork (k=5), pick by mean token logprob | 5 / 12 |
+| fork (k=5), pick by **majority vote** (self-consistency) | **4 / 12** |
+| gold passage present among the 5 forked sources | 9 / 12 |
+
+**Forking is worse than not forking**, with the gold available nine times out of
+twelve. Two independent reasons, both measured:
+
+1. **Logprob selection picks the most confidently wrong answer.** `best_lp` was
+   ≈ -0.001 — the model is near-certain of every answer it gives, including
+   invented ones — so "most likely fork" selects the passage that best supports a
+   plausible wrong value.
+2. **The errors are CORRELATED, so voting cannot help.** `qa09` and `qa10`: all
+   five forks agreed **5/5 on the wrong answer**. `qa08`: `0.7, 0.9, 0.7, …`
+   with gold `0.9` — the majority is wrong. Different sources do not decorrelate
+   the model's prior; it makes the same mistake with different text in front of
+   it.
+
+### The general law this completes
+
+Three attempts to make the model grade itself have now failed, each for the same
+underlying reason:
+
+| attempt | result |
+|---|---|
+| uncertainty (entropy) as a retrieval trigger | fired once in 12 questions — confidently wrong |
+| exact confirmation of the answer | no discrimination (single digits occur 13k-25k times) |
+| likelihood / consensus to select among forked answers | 5/12 and 4/12 vs 9/12 for simply using the best source |
+
+**A frozen model cannot serve as its own verifier.** Best-of-n is therefore only
+sound where an EXTERNAL verifier exists — code that executes, an exact span that
+must be reproduced, an identifier that must match. That is precisely the regime
+where this programme measured its strongest results (verbatim 20/20, comprehension
+18/20, S3 copy judged 0.94/0.96), and precisely why they worked.
