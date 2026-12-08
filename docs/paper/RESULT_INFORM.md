@@ -290,3 +290,38 @@ at all). Its own confidence carries no information about whether it knows the
 fact — so any trigger must come from outside the model: question detection,
 entity/number gaps, or structural position. That is a decisive finding for the
 continuous-memory design, and it is the reason v1 needs a control arm.
+
+### Result 2 — FIRING MORE OFTEN DOES NOT HELP (the decisive control)
+
+Same generator, same retriever, only the firing rule differs. Periodic fires
+every 12 tokens, up to 4 times per answer, regardless of confidence.
+
+| trigger | firings | correct | tok/s | s/question |
+|---|---:|---:|---:|---:|
+| surprise (p(top1) < 0.35 × 3) | **1** | 5/12 | 14.3 | 8.6 |
+| **periodic (every 12 tokens, ≤4)** | **48** | **11/12** | 3.3 | 37.1 |
+| *one-shot: retrieve once before answering* | 12 | 10/12 | — | **2.1** |
+
+**Four consultations per answer buy nothing over one.** 11/12 versus 10/12 is a
+single item, on n=12, and costs **18× the wall clock** (37.1 s vs 2.1 s per
+question) — the periodic arm re-forwards a growing context on every token,
+which a KV-cache implementation would reduce, but the accuracy ceiling does not
+move: the passage the model needs is either in context before it starts writing
+or re-asking does not find it.
+
+### What this settles about the continuous-memory design
+
+- **Retrieval timing is not the lever; retrieval quality is.** Firing at every
+  token, every 12 tokens, or once per request all land at the same accuracy,
+  because they all depend on the same top-3 selection step (recall 10/12,
+  kept 9/12). Re-consulting cannot rescue a passage the ranker never surfaced.
+- **The model's confidence cannot schedule memory.** It never drops below 0.35
+  while inventing absent facts.
+- **The winning shape is therefore one-shot, well-ranked retrieval**, followed
+  by generation — with the memory *available* continuously (sxgc's session
+  protocol, 0.14 ms per append+query step) but *consulted* once, unless a
+  trigger from outside the model (question detection, entity gaps) proves
+  better than the periodic control tested here.
+- Honest limits: n=12, one corpus, one host, v1 re-forwards without a KV cache
+  so the tok/s figures are pessimistic for the firing arms; a cache-based
+  implementation would narrow the speed gap but not the accuracy one.
