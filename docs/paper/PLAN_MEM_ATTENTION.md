@@ -173,3 +173,42 @@ Phase B (GPU): run the arm with the presence-then-rarity rule; use merged
 `xsa places` at the presence length for concentration on the same populations;
 and re-test on a held-out in-corpus case (Phase A's helped corpus was sampled
 from the archived text by construction).
+
+## Update 2026-12-08 — the anchored histogram, and what it is actually for
+
+sxgc reports (source-level) that the K-sample needs **no locates for wide
+intervals**: m11 is run-keyed, so anchors enumerate from the run directory,
+anchor-row positions are single u64 loads, and m15 binary search yields the
+doc — tens of microseconds per response **at 1/1024, on the container we
+already hold**. Only intervals narrower than the anchor density fall back to
+true locates, which is what 1/64 accelerates (measured on a same-text A/B:
+**103 ms -> 3 ms per locate, 34x, counts identical 12/12, container +5.5%**;
+that build took 3h20m under contention, and sxgc's own low-contention figure
+for 10 GB is 44.5 min with a 100 GB/1-64 emit at 8h59m).
+
+### The realization that makes attribution load-bearing
+
+Phase A separated helped from hurt with COUNTS. But counts conflate two
+different zeros — both show huge M(8) and M(32) = 0:
+
+| case | M(short) | placement | banked outcome |
+|---|---|---|---|
+| harmful cliche | huge | scattered over thousands of docs | −45.6 pp (LAMBADA) |
+| helpful domain prior | large | concentrated in a few docs | +17.4% recall |
+
+**Counts cannot distinguish them. Only the placement posterior can.** So the
+document histogram is not a serving nicety: it is the only signal that
+separates the mechanism measured to HELP (+17% domain prior) from the one
+measured to DESTROY. That measurement is the top open cell of the
+architecture, and the anchored path makes it cheap enough to run at scale.
+
+### Revised next steps
+
+1. Wait for sxgc's serve branch (both paths, mode recorded per response), then
+   run the anchored histogram on the three Phase A populations PLUS the
+   domain-prior population, which is the cell that decides whether the
+   posterior separates "cliche" from "domain prior".
+2. 100 GB 1/64 rebuild: an overnight job (~9h emit at a roomy dial), not
+   blocking; do it if narrow-interval attribution becomes routine.
+3. Deployment-scale corpora build at 1/64 trivially (minutes), so the product
+   path never depends on the 100 GB research container.
