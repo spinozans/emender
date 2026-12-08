@@ -41,9 +41,9 @@ missing or different value.
 ## Resilient DiLoCo design authority
 
 Before changing, testing, running, or scaling resilient training behavior, read
-[`docs/RESILIENT_DILOCO_COMPUTE_POOL.md`](docs/RESILIENT_DILOCO_COMPUTE_POOL.md).
+[`docs/systems/RESILIENT_DILOCO_COMPUTE_POOL.md`](docs/systems/RESILIENT_DILOCO_COMPUTE_POOL.md).
 It is the normative architecture. Cite the applicable requirement IDs from
-[`docs/RESILIENT_DILOCO_GAP_MATRIX.md`](docs/RESILIENT_DILOCO_GAP_MATRIX.md) in
+[`docs/systems/RESILIENT_DILOCO_GAP_MATRIX.md`](docs/systems/RESILIENT_DILOCO_GAP_MATRIX.md) in
 validation reports. Older async design notes and the current harness are
 evidence and scaffolding, not competing design authorities.
 
@@ -73,3 +73,9 @@ of detachment. Session-child trainings have died at session ceilings twice;
 never report "training remains active" without fresh process and progress
 checks. On recovery, verify death and broker state, load the last complete
 atomic checkpoint, retain its hash/state, and receipt the unsaved span honestly.
+
+## Agent mesh identity (standing)
+
+On session start, call `agent_comms` action "update" name `emender` (the basename
+of this project directory). Names reset on every restart; this line makes the
+convention self-healing.
