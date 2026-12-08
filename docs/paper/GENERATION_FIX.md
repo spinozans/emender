@@ -74,3 +74,52 @@ That is the fix: no corruption, no loops, no cost.
   (b) the depth floor, (c) an anti-echo guard, and (d) a **text receipt**:
   N samples read by a human, fused-word rate, loop8, and cap rate — before any
   number from that lane is quoted.
+
+## Where "pointer" really is: continuation collapse at L≈16, and why the small
+## index cannot work (measured 2026-12-08)
+
+Contexts taken from a real chain, queried against the **100 GB Pile**
+(`xsa branches --cross-doc`, 10 contexts per length):
+
+| context length | distinct next bytes (median) | top-share | occurrences (median) | 1-continuation |
+|---|---:|---:|---:|---:|
+| 4 | 104 | 0.385 | 4,748,402 | 0% |
+| 8 | 29 | 0.527 | 59,840 | 0% |
+| 12 | 16 | 0.531 | 3,048 | 0% |
+| **16** | **2** | 0.706 | 52 | **20%** |
+| 24 | 0 (absent) | — | 0 | — |
+| 32 | 0 (absent) | — | 0 | — |
+
+Two facts follow, both decisive:
+
+1. **The pointer regime begins around 16 bytes, not 32.** By 24 bytes a novel
+   chain's context is simply absent from a 100 GB corpus. Our depth-32 floor
+   was therefore too strict to ever fire on prose (and the depth-4 mixing that
+   the broken path used was the opposite extreme: 104 candidates, top-share
+   0.39 — noise).
+2. **A material-only archive cannot support this.** With the 2.5 MB session
+   index the pointer test (occurrences >= 8, distinct next bytes <= 2,
+   top-share >= 0.90) fired **0 times in 250 steps**; output was byte-identical
+   to frozen. The small index has nothing at 16 bytes to collapse around.
+
+## The design this implies (operator's proposal, now evidence-backed)
+
+**Two archives, one query path:**
+
+- **base: a large corpus** (10-100 GB Pile) — supplies the general support that
+  actually collapses at L≈16;
+- **overlay: the task material** — supplies the specific facts, ranked *above*
+  the corpus when both answer (the two channels were measured disjoint:
+  top-byte agreement 6-7%);
+- **pointer gate on continuation collapse** (kids <= 2, top-share >= 0.90,
+  occurrences >= 8) rather than a fixed depth;
+- **anti-echo**: a candidate whose bytes repeat the recent output tail is
+  dropped — necessary because a self-echo is the degenerate `kids == 1` case
+  (`2.5MB 2.5MB 2.5MB …` was exactly that);
+- **commit over mixture** wherever an exact-prefix token exists (prefix-exact
+  forcing, no admission test).
+
+Implementation status: pointer gate, anti-echo, and prefix-exact commit exist
+in `thinkhost/tokenmix.py`; the **two-archive overlay is not yet wired** — the
+current processor queries the session index only, which is why the gate never
+fires. That wiring is the next step, not a research question.
