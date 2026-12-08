@@ -45,6 +45,36 @@ the prompt, the same index supplies facts the host does not have, and the host
 transcribes them exactly where it previously confabulated (`BRAID_SEED = 1024`
 with `= 7` in context, in the broken variant).
 
+## Natural-language retrieval over a real corpus: weak, and that is the diagnosis
+
+Same pipeline, but the query is prose and the corpus is 2.5 MB of project
+receipts (12 questions, paired):
+
+| arm | correct answers |
+|---|---:|
+| frozen | 0 / 12 |
+| retrieval (contiguous phrase + term scoring) | **2 / 12** |
+
+Both hits were short numeric facts ("4 prompts", "61%"). One miss is diagnostic
+rather than mysterious: the gold `K = 8` **is in the corpus**, but neither
+retrieved passage contained it, and the model answered *"not specified in the
+provided text"* — correct behaviour on wrong context.
+
+Two retrieval bugs were fixed even to reach this number: stopword-stripped
+"phrases" are not contiguous and returned **zero** hits; and taking the first
+located position in suffix-array order fetched windows that did not contain the
+target. The remaining failure is **ranking**: naive phrase + term-count scoring
+leaves the right passage outside the top 3 of ~60-100 candidates.
+
+The retrieval-quality gradient across the three families is therefore the
+finding:
+
+| query given | corpus | correct |
+|---|---|---:|
+| exact identifier handed over | 1 KB module | **20 / 20** exact |
+| exact identifier handed over | 1 KB module | **18 / 20** (comprehension) |
+| prose question | 2.5 MB receipts | **2 / 12** |
+
 ## What it does NOT establish (the honest caveats)
 
 1. **The instruction says "copy, character for character."** This measures
