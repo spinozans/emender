@@ -60,3 +60,35 @@ length (not merely start with it), and the emitter must track the byte offset
 remaining in the current path so tokens cannot straddle a divergence. Until
 that exists, no token-host generation result from this programme should be
 believed — ours included.
+
+## Empirical verification (2026-12-08, not just structural)
+
+Detector: build a 59,504-word vocabulary from Pile head-100GB text plus the
+frozen-arm chains; flag every token absent from it that splits into two real
+words. Then read the flagged words rather than trusting the rate.
+
+| lane | flagged rate | flagged words (examples) | verdict |
+|---|---:|---|---|
+| **thinkhost session** | 0.96% (878) | `answere`, `genepath`, `receiptspecifically`, `itssession`, `sesstion`, `rowser`, `theset` | **corruption** |
+| thinkhost frozen | 0.00% (0) | — | clean |
+| genpath | 5.6% (19) | `tokfix` x12, `deepseek`, `caches` | our identifiers — clean |
+| gg64 | 3.8% (7) | `deepseek`, `crossref`, `freshcorpus` | our identifiers — clean |
+| oogen | 1.9% (28) | `videocctv`, `trialled`, `nurseries` | normal words mis-split — clean |
+| freshgen | 2.5% (8) | `crossref` x7, `deepseek` | clean |
+| kotava | 4.0% (1) | `unseenlang` | our lane name — clean |
+| tokfix / confsamp / charbyte / gentest | 0.16-1.6% | project names only | clean |
+
+**Conclusion: the corruption is confined to the token-host lanes.** Byte-host
+lanes produce text whose only "fusions" are our own project names and ordinary
+compounds — the detector that catches 878 corruptions in thinkhost catches
+none in them. The structural argument (256-byte vocabulary makes the
+permissive prefix rule inert) is now confirmed empirically.
+
+## What this does NOT excuse
+
+The byte-host failures were real measurements of **our chosen policies**
+(mask forcing, mixture interpolation), not pipeline corruption. But the
+corrected interface in `thinkhost/tokenmix.py` — full token-dimension archive
+distribution, prefix-exact commits, no admission test — has never been run.
+Until it is, **no token-host generation result from this programme is valid**,
+and the Elo league's session line must stay withdrawn.
