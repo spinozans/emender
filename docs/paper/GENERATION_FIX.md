@@ -166,3 +166,47 @@ The practical rule: **size the archive to the domain of the text you want
 generated.** A handful of MB is enough for verbatim reproduction (dense,
 self-similar) and not enough for composition; a 100 GB corpus is enough for
 general prose and useless for in-house jargon.
+
+## THIRD DEFECT — the session index was STALE, so the session channel was dead
+
+Found by sxgc's "freshness trap" note and confirmed in our code
+(`lib.py:49,122,132`):
+
+```python
+REBUILD_EVERY_BYTES = 4096
+def session_bytes(self):  return self.material + bytes([SEP]) + self.ctx_bytes
+# rebuilt only when len(ctx_bytes) - rebuilt_at >= 4096
+```
+
+Backward search walks the window **from its last byte**. Every window we
+queried ended at the newest emitted byte — which is *not in the index* until
+the next 4096-byte rebuild. Therefore, for the entire chain between rebuilds,
+**every rung width returns 0**. The carried session node relaxed to nothing and
+reported no support.
+
+Consequences, all of which invalidate written conclusions:
+
+1. The session ("material") channel contributed **nothing at all** during
+   generation — not because it was small, but because it was never current.
+2. Every "gate fired 17-28 times per 200-300 tokens" observation came from the
+   **Pile only**; the session archive never answered.
+3. Therefore `RESULT_THINKHOST.md`'s claim that "material-only indexing is
+   inert / the mask must go" is contaminated by a **third** independent defect
+   and stays withdrawn.
+4. It also explains why the two-archive test looked like "both archives fail
+   the pointer test": the session one could not possibly pass — its queries
+   included bytes it did not contain.
+
+Fix applied: query a **lagged window** that ends at the last indexed byte
+(`end = len(ctx_bytes) - (len(ctx_bytes) - rebuilt_at)`), so every queried byte
+is present. This is a correctness patch for a static index; the real fix is
+sxgc's append-mode engine, where appends are visible to the next query.
+
+## The pattern, stated once
+
+Three defects, each found only by looking at real output: token admission
+(glue), mixing depth (cliché echo), and index freshness (silent channel). Every
+one of them made the archive look *worse* than it is. No generation number from
+this programme should be trusted until a run is accompanied by (a) decoded
+samples, (b) a gate-firing count, (c) an index-freshness assertion, and (d) a
+cap disclosure.
