@@ -54,3 +54,28 @@ path unreachable) , the two constraints on the copy path are:
 1. **end prompts in archive-native text** — 0% vs 96.8% reachability;
 2. **fire on agreement, not uniqueness** — 0.70% vs 3.32% coverage at 99% precision,
    with the uniqueness rule having no point at that bar.
+
+## The structural limit on short answers (found while building the five-task rig)
+
+**303 of 400 QA items cannot use the copy path at all**, because the gold answer is
+shorter than the 16-byte minimum copy length. A two-word answer is ~12 characters; the
+copy floor exists so that a copy cannot be a lucky two-word coincidence.
+
+This is arithmetic, not a defect, and it has a consequence for any genericity claim:
+
+> **Copying serves long-form continuation. It cannot serve short-answer extraction.**
+> Those tasks fall to the write path, where a *different* mechanism applies — output
+> shaping (the reply cue and framing sentence are worth +31 EM there).
+
+So the programme has **two mechanisms, not one**:
+
+| mechanism | serves | evidence |
+|---|---|---|
+| copy-or-write over an archive | continuation: prose, code, long-form | 96.8% reachable with archive-native tails; 3.32% of cut points copied at 99.14% precision |
+| output shaping | short-form extraction | 40 -> 71 EM from template wording alone; trim law r = 0.991 |
+| both fail | short answers with no archive tail | the interface severing in `RESULT_ARCHIVE_INTERFACE.md` |
+
+Any pre-registered claim of the form "benefit tracks archive coverage across all tasks"
+must be restricted to tasks **where the copy path is reachable**, or it will be refuted
+by a task whose answers are simply too short to copy. That restriction is stated here
+before the five-task run reports.
