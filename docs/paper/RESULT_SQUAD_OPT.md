@@ -350,3 +350,33 @@ order of magnitude less headroom than it appears to.
    `para_bm25 + 0.3*expand + 0.3*hint + 0.3*hint_phrase`.
    **+8.75 pp @1** (57.25 -> 66.25) — the only change in that lane to move recall
    by more than 1 pp, because it is the only channel that crosses lexical gaps.
+
+## Retrieval is SATURATED at k=20 (pre-registered falsifier fired)
+
+The retrieval lane pre-registered: *"if V1..V5 all land within +-1.0 of 95.5
+recall@20, retrieval at k=20 is saturated on this corpus."* Five variants tested:
+
+| variant | recall@1 | @20 | verdict |
+|---|---:|---:|---|
+| V0 paragraph BM25 (baseline) | 57.25 | 95.50 | — |
+| V1 sentence units | 48.25 | 95.00 | does not help (hurts @1 by 9) |
+| V2 xsa exact n-grams, fused | 60.00 | 97.00 | +1.5 @20 |
+| V3 answer-type boost | 62.75 | 97.50 | +2.0 @20 |
+| V4 window units | 48.00 | 95.50 | flat |
+| **V5 query expansion (one model call)** | **66.25** | **97.75** | **+2.25 @20, +8.75 @1** |
+
+**The falsifier fired**: everything except query expansion sat inside +-1.0 of the
+baseline at k=20, and query expansion escaped by 2.25 pp yet **moved end-to-end EM
+only +0.5, inside noise**. The pre-registered consequence is the recommendation:
+**keep paragraph BM25; spend the effort on rerank and reading.**
+
+## Two of my own estimates were wrong, on the record
+
+| I estimated | measured |
+|---|---|
+| retrieval ceiling 99.5% of rows answerable | **100.0%** (400/400) |
+| pipeline EM ceiling after rerank 62-66 | **~56-58** (`EM|kept` 55.4-57.6) |
+
+I over-estimated the reader — the same error, in the same direction, as every
+other over-estimate tonight: assuming the model converts retrieved evidence into
+exact spans more reliably than it does.
