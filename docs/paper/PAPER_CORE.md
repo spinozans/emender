@@ -256,11 +256,28 @@ so bits/byte is defined identically throughout the ladder.
 1. **Post-cutoff replication** — the same ladder on documents published after each model's
    release. This is the single experiment that converts a compression result into a knowledge
    claim.
-2. **Task evaluations.** Bits/byte measures prediction, not capability. The open question is
-   whether the archive's ~6× parameter-equivalent compression saving appears at all in agentic
-   or terminal-task performance, with the archive consulted during sampling rather than only
-   during scoring.
-3. **Incremental index update**, so a corpus can be amended without a monolithic rebuild.
+2. **Task evaluations — ANSWERED as a boundary, not a gain.** Measured, and the reason is
+   structural: an exact-match archive **confirms but cannot inform**. The gate fires only where
+   the model's own recent bytes reproduce archived bytes, so it can reinforce a correct path
+   (S3 copy: judged 0.94-0.96 vs frozen; `recall` +46% where the probe supplies the prefix) and
+   it can compress (35% bpb where the context *is* corpus-like text), but it cannot inject a
+   fact the model is not already producing. Demonstrated directly: a verbatim-reproduction task
+   whose gold span sits in the archive gave pointer arms **byte-identical to frozen with the
+   gate firing zero times**, because the model diverged from the material at byte 14 and no
+   anchor ever formed. See `RESULT_RETRIEVAL_VS_VERIFICATION.md` and `GENERATION_FIX.md`.
+3. **Incremental index update** — in progress upstream (append-mode engine: rope/BWT-merge,
+   measured at 0.02-0.04 ms/append with freshness by construction), so a session corpus can grow
+   with the text rather than being rebuilt. This changes what can be *tested* (a chain that
+   quotes what it just wrote), not what the mechanism can do.
+4. **Retrieval into the prompt — TESTED, and it does inform.** Inserting retrieved text as
+   prompt content and letting the model read it is the route that works: SQuAD frozen 16.75 ->
+   **66.00 EM** (`RESULT_PACKAGE.md`), code pass@1 0.689 -> **0.872** with execution as the
+   verifier (`RESULT_CODE_VERIFIER.md`). But it has three measured boundaries, and they are
+   where the remaining work is: it **saturates** (recall@1 +12.3 points bought +0.25 EM), it
+   **reverses** on multi-hop (wider k is worse; k is not a set-assembly mechanism), and at
+   100 GB the loss is **100% selection** against a locate budget of 0.174 s/occurrence
+   (`RESULT_SCALE.md`). The one component the map shows to be missing is a cheap, reliable
+   placement function that ranks sets rather than passages.
 
 ## 8. Artefacts
 
