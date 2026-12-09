@@ -252,3 +252,37 @@ only to point.
 Caveat held: the three-way table is n=226 with wide CIs; the full-length copy run
 is in flight and will be reported paired at n~1,200 before this becomes the
 shipped default.
+
+## The whole SQuAD story is SPAN DISCIPLINE, not knowledge
+
+The package lane validated the pipeline on two hosts over the same 200 questions:
+
+| host | mean answer words | median | p90 | EM | F1 |
+|---|---:|---:|---:|---:|---:|
+| gold spans | **2.00** | 2 | — | — | — |
+| **Qwen3.5-2B** | **2.17** | 2 | 3 | **76.5** | 80.0 |
+| Qwen3-8B | 5.37 | 3 | 13 | 53.0 | 72.2 |
+
+**A 2B model beats an 8B model by 23.5 EM** on the same pipeline and questions,
+while F1 differs by only 8 points. The 8B has the content; it writes spans 2.7x
+too long (p90 = 13 words against gold's 2), and EM demands the minimal exact
+span.
+
+### Therefore
+
+The +27 EM from quote-then-answer, the +20 from sentence units, and the small-vs-
+large-model gap are all THE SAME PHENOMENON: how tightly the model can be forced
+to write the span. We were never measuring retrieval quality or model knowledge
+with EM; we were measuring span-shape compliance.
+
+### Methodological warning (applies beyond us)
+
+**EM comparisons across models or retrieval methods can largely measure span
+discipline rather than capability.** A model that knows more but writes a longer
+span scores worse; a model that knows less but copies tightly scores better. Any
+EM claim must be reported beside F1, and any "our method beats X by N points"
+claim on an extractive benchmark should first ask whether N is span shape.
+
+This also retro-explains the oracle-passage arm (33.7 EM / 66.7 F1): the reader
+had the content and not the shape, which is the same statement from the other
+direction.
