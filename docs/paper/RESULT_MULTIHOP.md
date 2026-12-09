@@ -1,4 +1,46 @@
 # Multi-hop does not transfer: wider context REVERSES
+
+## MuSiQue cross-check: the same shape, the OPPOSITE cause
+
+`dgslibisey/MuSiQue` validation, stride sample (every 6th row) -> 400 questions,
+hop mix **209 two-hop / 124 three-hop / 67 four-hop** (the first 400 rows of that
+release are 100% two-hop, so a head slice would have hidden the 3- and 4-hop
+questions — measured, then avoided). 20 candidate paragraphs, **2.65 supporting
+paragraphs on average**, 76.8 sentences per question.
+
+| arm | EM | F1 | support P | support R |
+|---|---:|---:|---:|---:|
+| frozen | 4.00 | 11.96 | - | - |
+| **top-1** | 12.75 | 22.53 | 0.595 | 0.225 |
+| labelled top-3 | **13.75** | 23.25 | 0.407 | 0.390 |
+| labelled top-5 | 11.75 | 22.19 | 0.334 | 0.502 |
+| oracle | 33.00 | 49.14 | 1.00 | 1.00 |
+
+Paired: top1 -> top3 **+1.00** [-2.32, +4.32] p=0.66 (a wash); top3 -> top5 **-2.00**
+[-4.59, +0.59]; frozen -> oracle **+29.00** [+24.19, +33.81].
+
+**The shape replicates; the mechanism inverts.** In HotpotQA, k=3 failures are
+**70% present-unread** — the answer is in the context and extra passages distract
+from it (a reading problem *created* by width). In MuSiQue, k=3 failures are
+**66% absent** — the answer is not in the context at all, because you must place
+2.65 paragraphs among 20, and BM25 + pointwise rerank puts *all* golds in the
+top-3 for only **25.5%** of questions (any gold: 76.7%). And k=5 does not fix it
+(-2.00 EM against k=3).
+
+### The general statement
+
+> **k is not a set-assembly mechanism.** The recipe's only tool for assembling a
+> required *set* of passages is a wider top-k, and a pointwise "does this passage
+> contain the answer?" reranker cannot rank a set. Where the needed information is
+> present, width buys distractors; where it is absent, width fails to buy the
+> complement. Either way width never wins on multi-hop.
+
+This supersedes the earlier "distractor similarity" reading recorded above: that is
+the HotpotQA half of the story only. **Multi-hop needs a coverage-aware or
+set-scoring retrieval step, not a larger k.** The enormous oracle gaps (+19 to +21
+EM above top-3 in both datasets) are the size of the prize for whoever builds it.
+
+
 ## (2026-12-08, HotpotQA distractor, Qwen3-8B frozen, n=400)
 
 ## Why this test
