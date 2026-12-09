@@ -20,13 +20,30 @@ stuff 8192 **18.92**, stuff 8192-middle 7.04 — the same position effect.
 
 ## Four findings
 
-1. **Stuffing scales monotonically with budget** (1.21 -> 3.64 -> 5.45 -> 9.09 ->
-   10.30 for 0/256/2048/8192/32768 tokens). It buys accuracy and costs tokens.
+1. **Stuffing is NOT monotone (corrected at full n=300).** An earlier n=165 read
+   suggested 32k (10.30) beat 8k (9.09); at full n it reverses: **8k = 9.67 vs
+   32k = 8.67**. Stuffing saturates around 8k and then slightly degrades. Small-n
+   again.
 2. **Retrieval is ~45x more token-efficient** (15.2 vs 0.34 EM per 1k context
    tokens) and reaches 47% of 32k-stuffing's accuracy with 1% of the context.
-3. **Position matters as much as quantity**: the same 8k tokens taken from the
-   middle score 3.77 against 9.09 from the start. A stuffing strategy that
-   ignores position discards half its value.
+3. **Position matters as much as quantity**: the same 8k taken from the middle
+   scores 4.47 against 9.67 from the start.
+4. **THE PLACEMENT EXPERIMENT (n=134, answer locatable).** Asked "can stuffing do
+   placement's job if handed the location?":
+
+   | strategy | EM | context tokens |
+   |---|---:|---:|
+   | oracle passage | 28.36 | 210 |
+   | **8k anchored at the gold location** | **24.63** | 8,130 |
+   | 8k from the document head | 20.90 | 8,130 |
+   | retrieval | 6.33 | 327 |
+
+   **Anchoring buys +3.7 EM over head-stuffing** — placement is a real accuracy
+   signal. But expressing it by stuffing costs **39x the tokens** for 87% of the
+   oracle's accuracy, while retrieval obtains placement for 327 tokens and scores
+   only 6.33 because its SELECTION fails. Placement is the valuable signal;
+   stuffing can express it expensively, retrieval obtains it cheaply but
+   unreliably.
 4. **The reader ceiling is low on this task** (oracle 27 EM at n=74), consistent
    with multi-hop: compositional/hard tasks lower the reader's ceiling faster
    than anything retrieval does.
