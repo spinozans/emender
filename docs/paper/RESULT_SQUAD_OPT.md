@@ -172,3 +172,38 @@ right and the span was wrong.
 If isolation is the mechanism, a *dedicated* isolation step ("quote the relevant
 clause, then give only the answer words") should match or beat free-form
 reasoning, with less variance. That is the remaining open cell in this lane.
+
+## CORRECTION: the headline is +7.0 EM on the full sample, not +20.5
+
+The +20.5 figure was measured on the frozen first-400 questions. That subset is
+not representative: the BASELINE is unusually weak there. Paired on the same
+1,196 questions (both pipelines, identical ids):
+
+| arm | EM | 95% CI | F1 |
+|---|---:|---|---:|
+| baseline (paragraphs + rerank) | **41.89** | [39.09, 44.69] | 62.58 |
+| **composed pipeline** | **48.91** | [46.08, 51.75] | **68.06** |
+
+**Gain: +7.02 EM / +5.48 F1**, CIs non-overlapping. That is the number to quote.
+
+### But the discrepancy is itself a finding
+
+| subset | baseline EM | composed EM | gain |
+|---|---:|---:|---:|
+| first 400 (baseline-weak) | 32.75 | 53.25 | +20.5 |
+| full 1,196 | 41.89 | 48.91 | +7.0 |
+
+The composed pipeline is **stable across subsets (49-53)** while the baseline
+**swings (33-42)**. So the recipe buys **robustness on hard questions** rather
+than a uniform lift: its benefit is concentrated where plain paragraph retrieval
+fails. Reporting only the average hides that; reporting only the hard-subset
+number overstates it. Both are now on the record.
+
+### Lesson for the programme
+
+Every lane was scored on the first 400 because that was the frozen comparison set
+(and it was chosen before any lane existed). It is a legitimately hard subset, but
+absolute numbers from it do not generalise, and a *relative* gain measured there
+is inflated by exactly the amount the baseline under-performs on that subset.
+Future lanes must report both the frozen-400 number AND a paired number on the
+larger sample.
