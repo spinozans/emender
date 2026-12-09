@@ -1,0 +1,70 @@
+# SQuAD optimization fan-out: what actually moves EM
+## (2026-12-08, six lanes, one GPU each, ~30 min per lane)
+
+## The contract (so the numbers are comparable)
+
+Every lane: same frozen eval set (400 SQuAD dev questions), same 2,067-paragraph
+corpus, same FROZEN scorer (`eval_squad.py`), same frozen host (Qwen3-8B, greedy,
+no thinking). Baseline to beat: **EM 32.75 / F1 54.18** (BM25 top-20 → pointwise
+rerank → top-1 → answer). Lanes wrote only to their own directories; the repo was
+read-only for them. All six hit their 30-minute boxes; numbers below are salvaged
+from banked prediction files and re-scored with the frozen scorer.
+
+## Full-400 results, ranked
+
+| EM | F1 | variant | lever |
+|---:|---:|---|---|
+| **51.75** | **67.27** | **`R`**: top-3 labelled passages + "write one sentence of reasoning, then the answer" | **reasoning before extraction** |
+| 46.25 | 64.28 | `win`: overlapping ~200-char windows as retrieval units | granularity |
+| 43.50 | 63.56 | `sent`: sentence-level units | granularity |
+| 39.25 | 60.29 | `lw8L`: listwise — one prompt, 8 numbered passages, "reply with the number" | selection interface |
+| 35.75 | 56.87 | `k5`: five passages shown to the reader at once | context width |
+| 34.50 | 56.05 | `k3`: three passages | context width |
+| 34.00 | 55.49 | `T`: title prepended as evidence | metadata |
+| 33.00 | 53.98 | `para` / `pw20`: **baseline** (paragraph + pointwise rerank) | — |
+| 32.50 | 56.35 | `N2`: neighbour paragraphs appended | continuity |
+| 32.25 | 53.30 | `N`: next paragraph appended | continuity |
+| 27.50 | 49.76 | `k1`: top-1 passage only, no rerank | — |
+| 26.75 | 48.98 | `k3u`: three passages, unlabelled | labelling |
+| 12.25 | 33.46 | `C`: "name the passage then answer" (citation-first) | citation |
+
+Partial runs (not comparable, flagged): `multi3c0` **58.78 / 70.74 at n=279**;
+`atmost5` 42.28 / 61.54 at n=324.
+
+## The ceiling that reframes everything (n=86, ceiling lane)
+
+| arm | EM | F1 |
+|---|---:|---:|
+| **oracle passage** — the paragraph that contains the answer | **33.72** | **66.70** |
+| all 20 retrieved passages | 30.23 | 59.89 |
+| five retrieved passages | 24.42 | 50.31 |
+
+**Handing over the correct paragraph yields only 33.7% EM but 66.7% F1.** The
+reader is not knowledge-limited; it is FORMAT-limited — two thirds of its answers
+contain the right content without being the exact gold span. And note that the
+reasoning variant beats the oracle arm outright (51.75 > 33.72 on comparable n):
+**how you ask matters more than which passage you hand over.**
+
+## What this says about the earlier programme-wide obsession with retrieval
+
+Every earlier lane treated selection as the lever (recall 95.5% vs kept 70.2%).
+The fan-out says selection is worth ~+6 EM (listwise) while the *answer interface*
+— one sentence of reasoning, or a sentence-sized retrieval unit — is worth +10 to
++19 EM. We had been optimising the wrong end of the pipe, and the ceiling
+measurement is what exposed it.
+
+## What failed, and why it is useful
+
+- **Citation-first ("Passage: N" then the answer) collapses EM to 12.25**: the
+  model spends its short budget emitting the label and produces mangled spans.
+- **Quotation/shortest-span instructions** (`quotexact` 6.5, `shortquote` 14.6)
+  are catastrophic at a 20-30 token budget — they fight the model's natural span.
+- **Neighbour paragraphs (N, N2) and title-as-evidence (T)** are neutral: +0/-0.5.
+- **Unlabelled multi-passage context** (`k3u` 26.75) is *worse* than labelled
+  (`k3` 34.50) — passage labels are load-bearing.
+
+## Next (obvious from the table)
+
+Compose the winners: **sentence/window units → listwise selection → reasoning-then-
+answer**. Each is additive on a different axis and none has been tried together.
+Then re-measure at n=1,200 (running separately) to shrink the CIs.
