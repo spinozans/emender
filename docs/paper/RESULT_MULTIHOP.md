@@ -91,3 +91,42 @@ one passage and a higher-precision reranker.
 This also explains why the SQuAD fan-out found "listwise selection over 8
 passages" only modestly better than pointwise: the selector is doing the work
 that extra context would otherwise undo.
+
+## CLOSE (n=400 + replication, five probes): the break is localised
+
+Width harm is now **significant on a proper replication**: pooled over two disjoint
+400-question blocks, top-1 -> top-5 = **-4.88 EM [-8.43, -1.32], p=0.009**.
+
+| arm | EM | F1 | s/q |
+|---|---:|---:|---:|
+| frozen | 13.75 | 23.23 | 2.61 |
+| **top-1 reranked unit** | **38.75** | 51.32 | 2.75 |
+| labelled top-3 | 35.25 | 51.59 | 3.45 |
+| labelled top-5 | 34.00 | 50.34 | 3.90 |
+| oracle (2 gold paragraphs) | 49.00 | 66.00 | 3.14 |
+| probe: gold **sentences** only | **49.25** | 66.97 | 2.28 |
+| probe: 2 gold + **1 distractor** paragraph | **42.50** | 61.03 | 2.48 |
+| probe: top-1 + 110-token budget + yes/no line | **43.25** | 55.66 | 2.67 |
+
+**Where exactly it breaks, measured:**
+
+- BM25 hands the reranker **both** gold paragraphs for **96.5%** of questions — the
+  candidate pool is not the problem.
+- The pointwise "does this passage contain the answer?" probe **saturates: it ties on
+  47% of questions**, so only **42% of gold PAIRS** reach top-3. A pointwise scorer
+  cannot order a set.
+- **One extra distractor paragraph costs -6.50 EM even with both golds present.**
+
+**Width converts a retrieval problem into a reading problem**: k=1 failures are 68%
+*absent*, k=3 failures are 70% *present-but-unread*.
+
+**The sentence units are innocent** — gold sentences alone reach 49.25 against the
+gold-paragraph oracle's 49.00 (p=1.0). The recipe's units transfer; its width does not.
+
+## Two free wins
+
+1. **A 110-token budget**: +9.75 EM at ceiling here and +13.5 on MuSiQue.
+2. **The span-only convention scored 29 yes/no questions at 0.00**; admitting yes/no
+   in the wording takes them to **89.66%**. Twenty-nine questions were answered
+   correctly and the metric could not see it — the fourth independent instance of
+   "EM measures the convention, not the knowledge."
