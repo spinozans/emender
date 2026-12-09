@@ -38,6 +38,27 @@ and `RESULT_*.md` (evidence).*
 | code, fork + executed verification | **0.689 → 0.872 pass@1** |
 | judged generation, committed verbatim copy | 0.94 / 0.96; only Elo winner |
 
+## Four tasks, one shape
+
+| task | frozen | best pipeline | gain | reader ceiling (oracle) | what bounds it |
+|---|---:|---:|---:|---:|---|
+| SQuAD extractive (n=1032 paired) | 41.4 EM | **62.5 EM** | +21.1 | `EM|kept` 55-58 | span production (41 of 47 lost points) |
+| HotpotQA multi-hop (n=400) | 13.8 EM | 38.8 EM | +25.0 | 49 EM | multi-hop composition; **wider context HURTS** |
+| HumanEval code (n=164, executed) | 0.689 | **0.872** | +18.3 | = pool pass@5 | candidate diversity; verifier ranks, cannot create |
+| NarrativeQA long docs (n=165) | 1.2 EM | 10.3 EM (stuffing) / 4.9 (retrieval, 1% of the tokens) | +9.1 / +3.6 | 27 EM | context budget; **position matters as much as quantity** |
+
+**Retrieval reliably converts a hopeless baseline into a plausible one; the
+reader's ceiling then decides the score.** That held in all four domains, reached
+by four different measurements (loss budget on SQuAD, oracle arms on multi-hop and
+NarrativeQA, pool ceiling on code).
+
+And the passing laws held everywhere: verification scales where self-assessment
+does not (+18.3 on code, 20-gained/0-lost on identical candidates); exact match
+measures formatting (2B beats 8B by 23.5 EM at 8 F1 difference); retrieval
+saturates fast (five variants inside +-1 pp at k=20); and wider context is not a
+general good — it helps on SQuAD, hurts on multi-hop, and in long documents
+position matters more than quantity.
+
 ## What does not work, with mechanisms
 
 - **Logits-level consultation as a knowledge route** — gate anchored on the
