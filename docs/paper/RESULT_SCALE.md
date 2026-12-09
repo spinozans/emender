@@ -48,3 +48,41 @@ Population: **self-generated questions from Pile head-100GB** (a question writte
 by the model from a passage, whose answer is a span of that passage). This is not
 a standard open-domain QA set; the gold *document* is known exactly, which is what
 makes recall measurable at this scale. n=292 questions answered at rung depth.
+
+## The decomposition (final, lane-complete)
+
+| arm | EM | contains | n |
+|---|---:|---:|---:|
+| ORACLE (gold passage in hand) | **0.247** | 0.767 | 292 |
+| RAG (deployed retriever, 3 passages) | **0.003** | — | 292 |
+| **RAG conditioned on the gold being among the 3 shown** | **0.241** | 0.793 | 87 |
+
+**Conditioned on the right passage being present, RAG equals ORACLE** (0.241 vs
+0.247). The relation `accuracy = 0.247 x recall@3` reproduces every arm, so
+**100% of the loss at 100 GB is selection** — the reader is untouched, exactly as
+on SQuAD at 60,000x smaller corpus.
+
+`contains 0.767` against `EM 0.247` is the span-discipline law again: the answers
+usually contain the right content and miss the exact span.
+
+## The mechanism, quantified
+
+- **Presence was never the problem.** Gold answer strings occur a median of **39
+  times** in 100 GB (p90 52,429; max 7.5 million). "Is the answer in the corpus"
+  is trivially true; "which document" is the question.
+- **Exact phrases rarely reach the gold document.** Only **19.9%** of questions
+  share a >=3-token verbatim run with their gold document, and only **9.9%**
+  contain a matching seed affordable to locate.
+- **The binding resource is the LOCATE BUDGET.** Locating costs 0.174 s per
+  occurrence; serving 51% of questions needs ~218,000 locates ~ **10.5 h per
+  query.** No sampling or phrase-matching strategy survives that arithmetic.
+
+## Recommendation (the lane's, which I endorse)
+
+**Fixed-cost global index for selection + suffix array for verification.** A
+document-level inverted index over the 16.1 M documents (or dense/ANN retrieval),
+with the suffix array demoted to exact verification of a handful of finalists.
+That split is exactly what this programme's measurements point at from three
+directions: retrieval saturates on small corpora, fails on huge ones for
+distinctiveness reasons, and the suffix index is a verifier rather than a
+retriever.
