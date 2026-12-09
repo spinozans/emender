@@ -37,8 +37,8 @@ Pile archive:
 - The frozen scoring path was re-verified against the library's own logits at
   all five sizes (max Δ < 2e-5 nats/token) — the ladder stands as published.
 - Full table, methods, and pre-registrations:
-  [`docs/RESULT_OLMICRO_SCALING.md`](docs/RESULT_OLMICRO_SCALING.md) and
-  [`docs/PAPER_CORE.md`](docs/PAPER_CORE.md).
+  [`docs/paper/RESULT_OLMICRO_SCALING.md`](docs/paper/RESULT_OLMICRO_SCALING.md) and
+  [`docs/paper/PAPER_CORE.md`](docs/paper/PAPER_CORE.md).
 
 ## What the mechanism is (and is not)
 
@@ -47,7 +47,7 @@ Pile archive:
   intervals, O(1) per byte, growing with the corpus rather than the sequence.
   It is the level-set structure of the string kernel
   `K_t(p) = Σ_d α_d · 1[p ∈ I_d]`; hard backoff across depths is a one-hot α.
-  See [`docs/NOTE_SUFFIX_STACK_STRING_KERNEL.md`](docs/NOTE_SUFFIX_STACK_STRING_KERNEL.md).
+  See [`docs/systems/NOTE_SUFFIX_STACK_STRING_KERNEL.md`](docs/systems/NOTE_SUFFIX_STACK_STRING_KERNEL.md).
 - **The gate is calibration, and its address is the output distribution.**
   Four scalars capture nearly all of the archive's value. Every route into
   model internals loses out of sample (residual blocks, hidden-state probes,
@@ -73,8 +73,8 @@ Pile archive:
 ## Where the work is now
 
 The paper nucleates on the Olmicro ladder
-([`docs/PAPER_CORE.md`](docs/PAPER_CORE.md)); the public narrative is in
-[`docs/EMENDMENT_ARC.md`](docs/EMENDMENT_ARC.md). Active fronts:
+([`docs/paper/PAPER_CORE.md`](docs/paper/PAPER_CORE.md)); the public narrative is in
+[`docs/paper/EMENDMENT_ARC.md`](docs/paper/EMENDMENT_ARC.md). Active fronts:
 
 1. **Post-cutoff replication** — the ladder re-run on documents *provably*
    published after the models' release dates, using the collector under
@@ -120,8 +120,8 @@ kernels, proofs, and the v0.2 release hub under `docs/` — as the provenance of
 this repository. The emending program grew directly out of it: both are about
 memories that admit error and write a correction.
 
-- v0.2 release hub: [`docs/RELEASE_V02_PUBLIC_RELEASE_HUB.md`](docs/RELEASE_V02_PUBLIC_RELEASE_HUB.md)
-- E97 generation and checkpoints: [`docs/E97_CHECKPOINT_LOADING_AND_GENERATION.md`](docs/E97_CHECKPOINT_LOADING_AND_GENERATION.md)
+- v0.2 release hub: [`docs/archive/frontier/RELEASE_V02_PUBLIC_RELEASE_HUB.md`](docs/archive/frontier/RELEASE_V02_PUBLIC_RELEASE_HUB.md)
+- E97 generation and checkpoints: [`docs/archive/legacy/E97_CHECKPOINT_LOADING_AND_GENERATION.md`](docs/archive/legacy/E97_CHECKPOINT_LOADING_AND_GENERATION.md)
 - Lean trusted core: `formal/lean/` (checks in CI; rejects `sorry`, `admit`,
   `axiom`, `opaque`, `native_decide` in the trusted closure)
 
