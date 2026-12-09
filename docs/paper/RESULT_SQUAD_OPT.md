@@ -314,3 +314,39 @@ F1 moves +15 while EM moves +21, and the length analysis explains the difference
 the model know more; it makes it commit to the minimal span, and it forces the
 answer through the model's own output before scoring it — which the forbid-control
 proved is the active ingredient.
+
+## The EM budget, measured (independent lane, frozen 400)
+
+Loss decomposition for the best retrieval variant through the composed pipeline
+(pool 96.25% -> rerank keeps 92.75% -> EM 53.25):
+
+| stage | questions lost | pp of EM |
+|---|---:|---:|
+| retrieval never puts the gold paragraph in the pool | 15 (3.75%) | **~1.3** |
+| reranker puts the gold unit 4th or worse inside a correct pool | 14 (3.50%) | **~1.2** |
+| **reader has the gold passage but does not emit the exact span** | **171 of 371** | **~41** |
+
+**41 of the ~47 missing EM points are span production by the reader. All of
+retrieval and ranking together cost 2.5.** This is the same conclusion as the
+2B-vs-8B result, reached by an independent lane, and it is now a budget rather
+than an inference.
+
+Measured exchange rate: **+1 pp of pool recall buys +0.5 to +0.8 EM** at this
+operating point — so with the reader losing 41 points, retrieval tuning has an
+order of magnitude less headroom than it appears to.
+
+## Retrieval recommendation (correcting our own recipe)
+
+1. **Rank paragraphs, display sentences.** Porter stemming, lowercase word
+   tokens, stopwords removed, BM25 **k1=0.9, b=0.75**: recall@1/3/5/20/50 =
+   60.75/84.75/91.25/97.00/98.50 on the frozen 400, **0.15 ms/query, no GPU**.
+   Sentence and window units *lose* 0.5-2.5 pp @20 and up to 11 pp @1 versus
+   paragraph scoring on identical text — they are a DISPLAY format, not a
+   scoring format. Our earlier recipe ranked sentences, which was the wrong
+   choice for the wrong reason.
+2. **Spend the single model call on QUERY EXPANSION, not on retrieval**: one call
+   producing a keyword rewrite plus a one-line answer hint, with exact-phrase
+   matching of the hint against the corpus, fused as
+   `para_bm25 + 0.3*expand + 0.3*hint + 0.3*hint_phrase`.
+   **+8.75 pp @1** (57.25 -> 66.25) — the only change in that lane to move recall
+   by more than 1 pp, because it is the only channel that crosses lexical gaps.
