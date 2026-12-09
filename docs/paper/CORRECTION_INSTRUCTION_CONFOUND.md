@@ -31,11 +31,28 @@ reasoning (53.25).
    above the two-sentence recipe's 68.25 — *statistically tied* (CIs overlap
    [66.6, 75.5] vs [63.7, 72.8]), and cheaper by an entire generated sentence.
 
-## The empty cell
+## The 2x2, and which cell is actually empty
 
-**No prefix + the terse closing sentence** was never run, so these data cannot
-separate "the wording helps" from "the wording helps only in the presence of a
-prefix". That cell is required before any claim about the wording channel.
+|  | closing: INSTR_TAIL ("then give the answer as a short span copied…") | closing: terse ("Reply with just the span…") |
+|---|---|---|
+| **no prefix** | **NOT RUN** | `len0` = 40.00 |
+| **1 content-free prefix** | `dummy` = 57.25 | `dummy_tail` = 71.00 |
+
+*(Correcting my own first reading of this document: I wrote that the missing cell
+was "no prefix + terse wording". It is not — `len0` is exactly that, at 40.00. The
+empty cell is **no prefix + INSTR_TAIL wording**.)*
+
+What the completed cells already say:
+
+- **Prefix effect, terse wording**: `len0` 40.00 -> `dummy_tail` 71.00 = **+31.00**
+  for adding one content-free sentence.
+- **Wording effect, prefix present**: `dummy` 57.25 -> `dummy_tail` 71.00 =
+  **+13.75** for the closing sentence alone.
+
+So **both channels are real and neither is small**. What remains unknown is the
+*interaction*: if no-prefix + INSTR_TAIL also scores ~57, the two act additively;
+if it scores ~40, the wording only works in the presence of a prefix. One arm
+settles it, and it has not been run.
 
 ## What changes in the paper
 
