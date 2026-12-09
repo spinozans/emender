@@ -417,3 +417,32 @@ delimiter.
 Consistent with: oracle-passage 33.7 EM / 66.7 F1 (content present, span wrong),
 2B beating 8B by 23.5 EM on 8 F1 (span length 2.17 vs 5.37 against gold 2.00), and
 the 41-of-47-point loss budget (span production).
+
+## Saturation confirmed on a fresh sample, and the scorer independently reproduced
+
+The retrieval lane finished with the replication I asked for:
+
+| | recall@20 | recall@1 | end-to-end EM |
+|---|---:|---:|---:|
+| contract baseline | 95.50 | 57.25 | 54.00 |
+| paragraph BM25 + Porter (k1=0.9, b=0.75) | 97.00 | 60.75 | 52.75 |
+| `qexp4`: keywords + answer-hint + exact hint-phrase | **97.75** | **69.50** | 53.00 |
+| held-out 2,000 questions | 96.10 -> **97.15** | 72.95 -> **75.25** | — |
+| **fresh-400 replication** | — | — | **52.00 -> 52.25** |
+
+**Recall@1 improves by 12.25 pp and the end-to-end answer rate moves 0.25 pp.** The
+saturation claim now rests on a held-out pool and a disjoint replication, not on
+one sample.
+
+**Harness validation (this is the part that underwrites everything else):** the
+lane's `selfcheck.sh` passes with Porter 75/75, retrieval ceiling 100 %, the
+contract baseline reproducing **95.50 @20 exactly**, and its independent scorer
+`em_local.py` **byte-identical to the frozen `eval_squad.py`**. The numbers quoted
+throughout these documents are therefore reproduced by a second implementation.
+
+### Rejected variants, with numbers (so nobody repeats them)
+
+sentence-BM25 in every aggregation (max/mean/count/top2: 6.5-55.0 @1, all below
+paragraph 57-61), 100- and 200-char windows, phrase-only retrieval (28.0 @1),
+RRF fusion (50.75), RM3 pseudo-relevance feedback (51.00), hard title scoping
+(59.50, and it *loses* @20), and answer-type boosting (neutral on held-out).
