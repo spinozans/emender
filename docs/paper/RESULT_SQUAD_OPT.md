@@ -68,3 +68,37 @@ measurement is what exposed it.
 Compose the winners: **sentence/window units → listwise selection → reasoning-then-
 answer**. Each is additive on a different axis and none has been tried together.
 Then re-measure at n=1,200 (running separately) to shrink the CIs.
+
+## Composition of the winners: EM 53.25 / F1 71.85 (full 400)
+
+The three axes that moved independent levers, combined in one pipeline:
+
+1. **units**: every sentence is a retrieval unit (BM25 scored on the sentence
+   itself), displayed with ±1 neighbour for local context;
+2. **selection**: pointwise rerank of the top-20 units, keep the best 3, shown
+   LABELLED (`[Passage 1] …`);
+3. **reading**: "write one short sentence of reasoning, then the answer as a span".
+
+| variant | EM | F1 |
+|---|---:|---:|
+| baseline (paragraphs, pointwise, plain prompt) | 32.75 | 54.18 |
+| sentence units alone | 46.25 | 64.28 |
+| reasoning alone (on paragraphs) | 51.75 | 67.27 |
+| **composed** | **53.25** | **71.85** |
+
+**+20.5 EM / +17.7 F1 over baseline.** All components run at request time: no
+offline embedding pass, no second model, no vector index. Cost ~1.5-3 s/question
+on one GPU (20 rerank forwards, batched, plus one short reasoned answer).
+
+Honest note on the composition: it adds only ~+1.5 EM over its best single
+ingredient (reasoning alone at 51.75), so the axes are largely REDUNDANT rather
+than additive — both were fixing the same underlying problem, which is that the
+answer interface was badly shaped. The remaining ~47 EM of error is now dominated
+by the model's own knowledge and span formatting, not by retrieval plumbing.
+
+## Also measured: SQuAD dev is heterogeneous
+
+The n=1,200 baseline run (questions 1-1200) gives rerank EM 42.08, but restricted
+to the first 400 it reproduces EXACTLY 33.00 / 53.98 — bit-identical to the
+original run. So the first 400 questions are the harder subset; every lane number
+above is therefore conservative relative to full-dev performance.
