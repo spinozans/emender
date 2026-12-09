@@ -380,3 +380,40 @@ only +0.5, inside noise**. The pre-registered consequence is the recommendation:
 I over-estimated the reader — the same error, in the same direction, as every
 other over-estimate tonight: assuming the model converts retrieved evidence into
 exact spans more reliably than it does.
+
+## FINAL: two reasoning sentences, and a correction to our own mechanism claim
+
+The ablation lane's complete ladder (frozen 400, one GPU, no offline index):
+
+| configuration | EM | F1 | s/question |
+|---|---:|---:|---:|
+| plain (no scratchpad) | 40.00 | 62.21 | 1.17 |
+| **content-free dummy template** | **57.25** | 74.07 | 1.38 |
+| one grounded reasoning sentence | 53.25 | 71.85 | 2.67 |
+| **two reasoning sentences (`len2`)** | **68.25** | **80.06** | **3.17** |
+| free-length step-by-step (`chain`) | 69.25 | 81.05 | 5.94 |
+| answer-free passage summary | 37.50 | — | — |
+
+**`len2` is the shipped configuration**: +35.50 EM / +25.88 F1 over the paragraph
+baseline, and **+15.00 EM over the one-sentence pipeline previously called
+final**, from a one-word prompt change. `chain` ties it statistically (+1.00,
+p=0.65) at twice the latency.
+
+### Correction: the mechanism is SPAN DELIMITATION, not scratchpad content
+
+We earlier claimed, on the strength of the forbid-control, that the effect
+"requires the answer to appear in the scratchpad". **The dummy arm refutes that**:
+a *content-free* template scores **57.25**, better than one *grounded* reasoning
+sentence (53.25). And an answer-*free* passage summary is **worse than no prefix at
+all** (37.50 vs 40.00) because it actively misdirects.
+
+The correct statement: **what pays is a well-formed two-step output shape that
+narrows toward a short span.** Two sentences delimit better than one; constraining
+the intermediate content hurts; free length saturates around 2-3 sentences; and
+budget alone (30 tokens) is inert. The reader's problem was never retrieval or
+knowledge — it is **span delimitation**, and the prefix is a self-scaffolded
+delimiter.
+
+Consistent with: oracle-passage 33.7 EM / 66.7 F1 (content present, span wrong),
+2B beating 8B by 23.5 EM on 8 F1 (span length 2.17 vs 5.37 against gold 2.00), and
+the 41-of-47-point loss budget (span production).
