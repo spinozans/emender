@@ -4,7 +4,30 @@ Entry point for the repository's evidence and design documents. Dated
 `REPORT_<date>_PROGRAM_STATE.md` files are the running "where we are" series;
 the newest one is the current snapshot.
 
-**Start here:** [`REPORT_2026-12-05_PROGRAM_STATE.md`](REPORT_2026-12-05_PROGRAM_STATE.md)
+**Start here:** [`paper/REPORT_2026-12-09_SQUAD_AND_VERIFICATION.md`](paper/REPORT_2026-12-09_SQUAD_AND_VERIFICATION.md)
+(current) · [`paper/REPORT_2026-12-09_FANOUT_TWO.md`](paper/REPORT_2026-12-09_FANOUT_TWO.md)
+(seven-lane index) · [`paper/REPORT_2026-12-05_PROGRAM_STATE.md`](paper/REPORT_2026-12-05_PROGRAM_STATE.md) (previous)
+
+## Read in this order
+
+1. **[`paper/REPORT_2026-12-09_SQUAD_AND_VERIFICATION.md`](paper/REPORT_2026-12-09_SQUAD_AND_VERIFICATION.md)**
+   — the four laws, the four-task table, what works and what fails with mechanisms.
+2. **[`paper/REPORT_2026-12-09_FANOUT_TWO.md`](paper/REPORT_2026-12-09_FANOUT_TWO.md)**
+   — seven optimisation lanes, seven verdicts, each a measured boundary.
+3. The result documents below, by pillar.
+
+## Retrieval interface (2026-12-09)
+
+- [`paper/RESULT_INFORM.md`](paper/RESULT_INFORM.md) — the archive *confirms* at the logits and *informs* through retrieval; continuous-mode negatives; the answer-fork negatives
+- [`paper/RESULT_RETRIEVAL_VS_VERIFICATION.md`](paper/RESULT_RETRIEVAL_VS_VERIFICATION.md) — the boundary: an exact-match archive cannot supply what the model is not already producing
+- [`paper/RESULT_SQUAD_OPT.md`](paper/RESULT_SQUAD_OPT.md) — the SQuAD pillar: 41 of 47 lost EM points are span production; quote-then-answer; the EM budget; retrieval saturation
+- [`paper/RESULT_CODE_VERIFIER.md`](paper/RESULT_CODE_VERIFIER.md) — external verification scales: HumanEval 0.689 → 0.872 pass@1, with the diversity boundary where it does not
+- [`paper/RESULT_MULTIHOP.md`](paper/RESULT_MULTIHOP.md) — multi-hop: retrieval +25 EM but wider context *reverses*
+- [`paper/RESULT_LONGDOC.md`](paper/RESULT_LONGDOC.md) — stuffing vs retrieval as a budget curve; the placement experiment
+- [`paper/RESULT_SCALE.md`](paper/RESULT_SCALE.md) — at 100 GB, 100% of the loss is selection; the locate budget
+- [`paper/RESULT_PACKAGE.md`](paper/RESULT_PACKAGE.md) — `emend_aug`, its parity, and the instruction that reverses by host
+- [`paper/GENERATION_FIX.md`](paper/GENERATION_FIX.md) — the defects that broke generation, and the two rules that keep it honest
+- [`paper/AUDIT_TOKEN_MASK_DEFECT.md`](paper/AUDIT_TOKEN_MASK_DEFECT.md) — blast radius of the token-admission defect
 
 ## The paper (synthesis and evidence)
 
