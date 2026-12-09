@@ -102,3 +102,41 @@ The n=1,200 baseline run (questions 1-1200) gives rerank EM 42.08, but restricte
 to the first 400 it reproduces EXACTLY 33.00 / 53.98 — bit-identical to the
 original run. So the first 400 questions are the harder subset; every lane number
 above is therefore conservative relative to full-dev performance.
+
+## Retrieval measured properly — and two corrections to our own reasoning
+
+The retrieval lane measured recall@k of the gold PARAGRAPH on the frozen 400
+(2,067 paragraphs):
+
+| retriever | @1 | @3 | @5 | @20 | @50 |
+|---|---:|---:|---:|---:|---:|
+| paragraph BM25 (baseline) | **57.3%** | 85.5% | 90.8% | 95.5% | 98.0% |
+| sentence BM25 (max over sentences) | 48.3% | 72.5% | 78.8% | 95.0% | 97.5% |
+| 200-char windows | 53.5% | 76.8% | 85.5% | 94.3% | 97.3% |
+| exact phrase (suffix index) | **28.0%** | 62.3% | — | 74.0% | 75.5% |
+| sentence BM25 (count aggregation) | 6.5% | 23.8% | — | 66.5% | 86.0% |
+
+### Correction 1: the "recall vs kept" diagnostic measured the wrong thing
+
+Sentence units have **worse** gold-paragraph recall than paragraphs (48.3% vs
+57.3% at k=1) yet produce far **better** EM when read (sentence pipeline 53.25 vs
+paragraph pipeline 33.0). The unit that best *locates* the gold paragraph is not
+the unit that best *answers*. What matters is whether the unit handed to the
+reader is answerable, not whether the gold paragraph appears somewhere in the
+candidate list.
+
+### Correction 2: the "gold paragraph" convention was always loose
+
+Measured on the same 400: **the gold answer string occurs in 55.4 paragraphs on
+average** (median 3; random guess recall@1 = 2.7%). So "did we retrieve the
+paragraph containing the answer" was a weak proxy all along — the answer usually
+sits in dozens of paragraphs. This also explains why the citation check
+discriminated so strongly: it tests whether the *chosen* span is present in the
+*chosen* passage, not whether the concept exists somewhere in the corpus.
+
+### Third confirmation of the distinctiveness law
+
+Exact-phrase retrieval is the **worst** retriever tested (28.0% @1). Exact
+matching is a precision instrument — it belongs in the verifier role, never the
+recall role. (Same law as: MEM-crib 0/12 on prose retrieval, answer-confirmation
+useless on single digits, verbatim reproduction 20/20.)
