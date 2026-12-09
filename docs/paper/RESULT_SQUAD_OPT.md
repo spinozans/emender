@@ -140,3 +140,35 @@ Exact-phrase retrieval is the **worst** retriever tested (28.0% @1). Exact
 matching is a precision instrument — it belongs in the verifier role, never the
 recall role. (Same law as: MEM-crib 0/12 on prose retrieval, answer-confirmation
 useless on single digits, verbatim reproduction 20/20.)
+
+## The reasoning sentence, isolated (same units, same selection, n=400 each)
+
+| arm | EM | F1 |
+|---|---:|---:|
+| plain prompt — no reasoning | 40.00 | 62.21 |
+| **+ one reasoning sentence** | **53.25** | **71.85** |
+| + reasoning, 30-token budget | 21.92 | 36.83 (n=292, truncated) |
+
+**+13.25 EM from the instruction alone.** The third row kills the "it is just
+more tokens" explanation: at a 30-token budget the reasoning consumes the space
+and the answer truncates, scoring *below* the plain prompt. So the effect is the
+reasoning content, and it needs room to happen.
+
+### The mechanism: SPAN ISOLATION, not grounding
+
+The lane measured answer lengths: gold spans average **1.81 tokens**, the plain
+prompt produces **5.57**, and with one reasoning sentence **4.30** — moving toward
+the gold. The reasoning sentence gives the model a scratchpad in which to isolate
+the relevant clause; the `Answer:` line then copies a shorter phrase out of it.
+EM demands the minimal exact span, so shortening is most of the score.
+
+This reframes our own summary: it was not that we "asked badly". It is that we
+never gave the model a place to **isolate the span before committing to it**.
+Consistent with the oracle-passage arm's high F1 and low EM: the content was
+right and the span was wrong.
+
+### Consequence
+
+If isolation is the mechanism, a *dedicated* isolation step ("quote the relevant
+clause, then give only the answer words") should match or beat free-form
+reasoning, with less variance. That is the remaining open cell in this lane.
