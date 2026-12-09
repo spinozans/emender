@@ -286,3 +286,31 @@ claim on an extractive benchmark should first ask whether N is span shape.
 This also retro-explains the oracle-passage arm (33.7 EM / 66.7 F1): the reader
 had the content and not the shape, which is the same statement from the other
 direction.
+
+## FINAL numbers at n=1,032 paired (superseding all earlier subset figures)
+
+| arm | EM | 95% CI | F1 |
+|---|---:|---|---:|
+| baseline (paragraphs + rerank, plain prompt) | 41.38 | [38.37, 44.38] | 62.57 |
+| + one reasoning sentence | 50.10 | [47.05, 53.15] | 69.31 |
+| **+ quote-then-answer** | **62.50** | [59.55, 65.45] | **77.59** |
+
+All three intervals disjoint; paired on identical items.
+
+**+21.1 EM / +15.0 F1 over baseline, and +12.4 EM over reasoning.** The shipped
+recipe is:
+
+```
+sentence units (+/-1 neighbour)  ->  BM25 top-20  ->  model rerank  ->  labelled top-3
+  -> "quote the exact answering sentence, then give only the answer words"
+```
+
+Everything runs at request time: no offline embedding pass, no second model, no
+trained adapter, ~2-3 s/question on one GPU.
+
+**Read this through law 3 (span discipline):** the gain is mostly span control.
+F1 moves +15 while EM moves +21, and the length analysis explains the difference
+(gold 2.00 words, plain prompt 5.57, quoted 2.17-class). The recipe does not make
+the model know more; it makes it commit to the minimal span, and it forces the
+answer through the model's own output before scoring it — which the forbid-control
+proved is the active ingredient.
