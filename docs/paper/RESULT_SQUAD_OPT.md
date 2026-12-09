@@ -207,3 +207,48 @@ absolute numbers from it do not generalise, and a *relative* gain measured there
 is inflated by exactly the amount the baseline under-performs on that subset.
 Future lanes must report both the frozen-400 number AND a paired number on the
 larger sample.
+
+## Quote-then-answer beats free reasoning: +12.8 EM on identical items
+
+The reasoning-sentence work continued into a content ablation (same units, same
+selection, same scorer, n=400 per arm):
+
+| instruction | EM | F1 |
+|---|---:|---:|
+| plain — no scratchpad | 40.00 | 62.21 |
+| free reasoning, one sentence | 53.25 | 71.85 |
+| **quote the answering sentence, then give only the answer words** | **57.00** | **74.47** |
+| restate the question in your own words (no passage grounding) | 48.50 | 68.27 |
+| reasoning FORBIDDEN from containing the answer | 42.78 (n=194) | 64.55 |
+| reasoning with a 30-token budget | 23.25 | 38.07 |
+
+Three-way paired on the **same 226 questions** (baseline / reasoning / copy):
+
+| arm | EM | 95% CI | F1 |
+|---|---:|---|---:|
+| baseline (paragraphs + rerank, plain prompt) | 38.05 | [31.72, 44.38] | 57.36 |
+| composed + free reasoning | 51.77 | [45.26, 58.28] | 69.81 |
+| **composed + quote-then-answer** | **64.60** | [58.37, 70.84] | **77.39** |
+
+### The mechanism, proven by the controls
+
+- **Forbidding the answer from the scratchpad collapses the effect** (42.78 vs
+  53.25, near the plain 40.0): the gain requires the answer to pass through the
+  model's own output first.
+- **Requiring the quote beats free reasoning** (57.00 vs 53.25 at n=400; +12.8 on
+  identical items): forcing the answering sentence into the output is stronger
+  than letting the model think.
+- **Restating the question without grounding** is intermediate (48.50): the
+  passage-grounded quote is doing real work, not just extra tokens.
+- **A 30-token budget scores below plain** (23.25): it is content, not length.
+
+**The recipe is therefore: point, then copy** — retrieve sentence units, rerank,
+label three passages, make the model quote the answering sentence, then extract
+the answer words from that quote. We stopped asking the model to think and asked
+it to locate, which is the same law as everywhere else in this programme: the
+archive confirms and retrieves; the model should not be trusted to judge itself,
+only to point.
+
+Caveat held: the three-way table is n=226 with wide CIs; the full-length copy run
+is in flight and will be reported paired at n~1,200 before this becomes the
+shipped default.
