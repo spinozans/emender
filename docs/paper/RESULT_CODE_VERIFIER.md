@@ -41,21 +41,20 @@ Mean distinct programs per problem was 4.27/5, so the candidates genuinely diffe
 law we derived from prose QA, at n=164, p < 1e-7, on an execution-based metric
 that no formatting artifact can explain.
 
-## Retrieval hurt here (an honest negative)
+## Retrieval: mostly an assembly bug of ours, and not significant where insertion is natural
 
 Injecting stdlib signatures/docstrings as retrieved context:
 
-| arm | pass@1 | compile |
-|---|---:|---:|
-| frozen | 0.6890 | 0.988 |
-| + retrieval | **0.3841** | 0.659 |
-| + retrieval, fork+exec | 0.6463 | 0.890 |
+| protocol | frozen | + retrieval | reading |
+|---|---:|---:|---|
+| raw completion, prose inserted into code | 0.689 | 0.384 | **our assembly bug** — documentation pasted without a comment block, breaking the code continuation |
+| raw completion, retrieval block commented | 0.689 | **0.500** | still negative, but half the apparent damage was ours |
+| instruct/chat, where insertion is natural | 0.823 | 0.826 (+3.0 pts paired) | **p = 0.30, not significant** |
 
-Retrieval **halved** pass@1 and dropped compile rate by a third. Paired against
-frozen: gained 4, lost 54, p = 3.2e-12. So for code generation, generic
-documentation injected into the prompt is harmful — verification earned its place
-decisively, retrieval did not. (Consistent with the distraction literature, and
-with our own earlier finding that insertion only helps when relevance is real.)
+So the honest statement is narrower than "retrieval hurts code": generic API
+documentation does not help code generation, and the dramatic first number was
+substantially an artefact of how we inserted it. Verification earned its place
+decisively; retrieval did not earn one at all here.
 
 ## Contamination audit
 
@@ -65,6 +64,39 @@ bodies and no HumanEval solutions. Checked: **0 of 1,264 units share a
 substring against canonical solutions is 16 characters (incidental API phrasing).
 The retrieval arm therefore cannot be explained by leakage — it is simply a
 harmful arm.
+
+## The correct paired comparison, and the ceiling that bounds it
+
+Execution selection versus logprob selection **on the identical 820 candidates**:
+
+| comparison | result |
+|---|---|
+| exec vs max-logprob, same pool | **20 gained / 0 lost**, McNemar p = 1.9e-06 |
+| exec vs frozen | +18.3 pts (0.689 -> 0.872), p = 7e-08 |
+| HumanEval+ re-verification (stricter suite) | exec 135 vs frozen 107 = **+17.1 pts**; only 8 of 143 exec-selected passes are weak-test artefacts |
+
+**The verifier RANKS but cannot CREATE.** Exec selection exactly equals the
+pool's pass@5 ceiling — it recovers what is already in the candidate set and
+converts "one of five would pass" into first-try passes. 21 problems (12.8%)
+fail in all five forks; 57% of those share one failure signature. No selector can
+fix those.
+
+### Where forking+verify does NOT pay (an honest boundary)
+
+In the **instruct/chat** protocol the frozen baseline is already 0.823 and the
+five forks collapse to **1.92 distinct programs** — sampling stops producing
+diversity. Exec-verified forking then adds only **+2.4 pts (p = 0.13, not
+significant)**. So the recipe pays when the candidate pool has both diversity and
+headroom; on a better-aligned host with collapsed sampling it buys nothing.
+
+### One of our earlier claims does not replicate here
+
+`RESULT_INFORM`'s *ordering* — "self-grading is worse than not forking" — does
+**not** hold on code: logprob selection is +6.1 pts over frozen. What replicates
+is the *mechanism*: the logprob pick is the failing program in 20 of 57 mixed
+pools. The lane's example is perfect: `math.floor(...)` **without** `import math`
+at mean logprob −0.069 beat the passing `int(number)` candidate at −0.283. The
+model prefers the fluent-but-broken program.
 
 ## What this licenses
 
