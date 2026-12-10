@@ -72,3 +72,58 @@ question, and it has been answered.**
 retrieve (BM25, 0.15 ms) → gate (entity coverage, CPU) → SHOW (dev-selected template) →
 answer. Expected end-to-end: ~3.2 s/question, present-stratum gain kept, absent-stratum
 harm zero. What ships Monday is this pipeline; what does not ship is COPY and INJECT.
+
+---
+
+# UPDATE: the unified product, measured end-to-end — and the reviewer's correction
+
+Lane `unify` ran the full pipeline fresh on all 272 paired ids, twice: **retrieve (BM25
+top-3 over the possessed store) → verify (verbatim-in-store, exact index) → gate
+(entity_cov ≥ 0.92855, decisions asserted equal to the gate lane's recorded run 272/272)
+→ SHOW (len2 template)**. Latency **2.12 s median end-to-end** (CPU head 20 ms), A/A
+272/272 identical, one fully traced worked example on disk.
+
+## The honest pooled number — the reviewer caught the flattering comparator
+
+The "+4.04 vs best single arm" headline used always-show as "best single", but pooled,
+**the best single arm is no-store** (~12.1 EM; always-show's absent harm drags it to
+~10.3). The honest comparison:
+
+| comparison | delta | CI | CI-excluded? |
+|---|---:|---|---|
+| product vs always-show (pooled) | +4.04 | [+0.74, +7.35], p=0.027 | yes |
+| **product vs no-store (pooled)** | **+2.21** | **[−0.74, +5.15], p=0.21** | **no** |
+
+The pre-registered criterion still passes (CI lower −0.74 ≥ −1.0), so the verdict is
+robust — but the product's pooled edge over simply answering from memory is **+2.2
+points, not yet CI-excluded**. Its value is conditional, exactly as the design intends:
+
+- **present stratum (you possess the material): +3.33 EM** [−1.33, +8.67], kept exactly;
+- **absent stratum: the −8.20 harm of naive retrieval is gone** (+0.82 [0.0, +2.46]).
+
+Since the product's premise is possession, the conditional gain is the product's value;
+the pooled claim would need a second substrate to be CI-excluded.
+
+## The weakest claim, and its falsifier (stated by the reviewer)
+
+"Absent-stratum harm removed" rests on **1 win / 0 losses among the 44 shown absent
+items** — the bootstrap CI is degenerate, landing exactly at 0.00, so the pass is one
+criterion-width wide. **Exact falsifier:** any re-run in which ≥2 of those 44 lose EM vs
+no-store — SC-2/C3 fail and the product falls back to always-show + warning. The
+benign-shown-absent property is a **single-substrate measurement, not a law**.
+
+## The composition test, honestly labelled
+
+The original pre-registration (mechanism composition: SHOW+COPY+INJECT) was superseded
+mid-run by the parent's steering, before any measured row existed, via an auditable
+amendment. What shipped is a **policy-level composition provably identical to the gate
+lane's arm (c) — 272/272 reproduction**. So the "good parts do not compose" law got no
+fourth instance, but it was also never actually tested: the pooled win is entirely the
+gate's absent-stratum fix re-measured end-to-end.
+
+## What ships
+
+**BM25 top-3 → verbatim verify → entity-coverage gate → SHOW**, 2.12 s/question, A/A
+272/272, never-hurts property measured (fragile margin, see falsifier). What does not
+ship: COPY and INJECT (measured out). Open margin: the pooled-vs-memory claim needs one
+more substrate; the absent-harm claim needs a re-run to survive its own falsifier.
