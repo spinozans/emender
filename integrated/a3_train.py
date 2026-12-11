@@ -35,11 +35,16 @@ def split_of(item_id: str) -> str:
 
 
 def answer_of(gen: str, kind: str) -> str:
-    """Extract the answer, not the exact shape (see RESULT lessons)."""
+    """Extract the answer, not the exact shape.
+
+    The answer is the FIRST token of the continuation: the model emits
+    "72\nbatch ..." and everything after is drift. Taking the text after the
+    last '=' undercounted the comparator by 11x on hard composition, so this
+    is deliberately first-match.
+    """
     text = gen.strip()
     if kind in ("sum", "aggregate", "sum3", "nested"):
-        tail = text.split("=")[-1] if "=" in text else text
-        m = _NUM.search(tail)
+        m = _NUM.search(text)
         return m.group(0) if m else ""
     toks = _WORD.findall(text)
     return toks[0] if toks else ""
@@ -146,7 +151,8 @@ def main():
     ap.add_argument("--data", default="/mnt/nvme2n1/erikg/emend/integrated/compose/dev.json")
     ap.add_argument("--target-layers", default="20,24,28")
     ap.add_argument("--num-heads", type=int, default=8)
-    ap.add_argument("--lr", type=float, default=1e-3)
+    ap.add_argument("--lr", type=float, default=1e-4)
+    ap.add_argument("--clip", type=float, default=1.0)
     ap.add_argument("--epochs", type=int, default=2)
     ap.add_argument("--max-train", type=int, default=0)
     ap.add_argument("--out", default="/mnt/nvme2n1/erikg/emend/integrated/a3runs/a3.jsonl")
@@ -154,7 +160,8 @@ def main():
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--max-test", type=int, default=0)
     ap.add_argument("--eval-arms", default="a3,prompt")
-    ap.add_argument("--balance", choices=("none", "class"), default="class")
+    ap.add_argument("--balance",
+                    choices=("none", "class", "posonly"), default="class")
     args = ap.parse_args()
 
     data = json.loads(Path(args.data).read_text())
@@ -202,6 +209,10 @@ def main():
     # weights equalise the two objectives instead of out-voting the harder one.
     n_pos = sum(1 for it in train if not it["is_control"])
     n_ctl = len(train) - n_pos
+    if args.balance == "posonly":
+        train = [it for it in train if not it["is_control"]]
+        n_pos, n_ctl = len(train), 0
+        print(f"[a3] posonly: {n_pos} positive training items", flush=True)
     if args.balance == "class" and n_pos and n_ctl:
         w_pos = len(train) / (2.0 * n_pos)
         w_ctl = len(train) / (2.0 * n_ctl)
@@ -224,6 +235,10 @@ def main():
             w = w_ctl if item["is_control"] else w_pos
             loss = raw * w
             loss.backward()
+            if args.clip > 0:
+                gn = torch.nn.utils.clip_grad_norm_(params, args.clip)
+                if step % 200 == 0 and step:
+                    print(f"[a3] grad_norm={float(gn):.3f}", flush=True)
             opt.step()
             opt.zero_grad()
             host.set_memory(None)
