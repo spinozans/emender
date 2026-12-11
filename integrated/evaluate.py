@@ -127,6 +127,7 @@ def evaluate(c: dict, split: str, base_url: str, model: str, limit: int | None,
             for arm, prompt in prompts.items():
                 rec_out = {
                     "id": rec["id"], "corpus": label, "arm": arm,
+                    "model": model, "base_url": base_url,
                     "gate": gate_info[arm],
                     "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
                     "target_nbytes": len(target),
@@ -146,6 +147,7 @@ def evaluate(c: dict, split: str, base_url: str, model: str, limit: int | None,
         for rec in runs:
             f.write(json.dumps(rec) + "\n")
     summary = {"runs": len(runs), "path": str(out_path),
+               "model": model, "base_url": base_url, "template": template,
                "seam_rows": sum(1 for r in runs if not r["aligned"])}
     (out_dir / f"{split}-{template}.summary.json").write_text(
         json.dumps(summary, indent=2))

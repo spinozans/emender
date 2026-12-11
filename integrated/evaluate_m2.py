@@ -241,6 +241,7 @@ def run(c: dict, split: str, base_url: str, model: str, limit: int | None,
                 scored = score_prompt_spans(base_url, model, prompt, spans, len(target))
                 out = {
                     "id": rec["id"], "corpus": label, "arm": arm,
+                    "model": model, "base_url": base_url,
                     "seconds": round(time.time() - t0, 3),
                     "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
                     "segments": len(segs),
@@ -273,7 +274,8 @@ def run(c: dict, split: str, base_url: str, model: str, limit: int | None,
     with path.open("w") as f:
         for r in runs:
             f.write(json.dumps(r) + "\n")
-    summary = {"runs": len(runs), "path": str(path)}
+    summary = {"runs": len(runs), "path": str(path),
+               "model": model, "base_url": base_url}
     (out_dir / f"{split}-m2.summary.json").write_text(json.dumps(summary, indent=2))
     print(f"[m2] done {summary}", flush=True)
     raw.close()
