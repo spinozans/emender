@@ -50,12 +50,21 @@ def answer_of(gen: str, kind: str) -> str:
     return toks[0] if toks else ""
 
 
-def encode_pair(tok, prompt: str, target: str, device: str):
+def encode_pair(tok, prompt: str, target: str, device: str,
+                content_only: bool = False):
     p = tok(prompt, return_tensors="pt", add_special_tokens=False)["input_ids"]
     t = tok(target, return_tensors="pt", add_special_tokens=False)["input_ids"]
     ids = torch.cat([p, t], dim=1).to(device)
     labels = ids.clone()
     labels[:, :p.shape[1]] = -100
+    if content_only:
+        # Train on answer content, not on the whitespace/format tokens that
+        # dominate a short " 845" target. Drift tokens were diluting the only
+        # signal that mattered.
+        plen = p.shape[1]
+        for j in range(t.shape[1]):
+            if not tok.decode([int(t[0, j].item())]).strip():
+                labels[0, plen + j] = -100
     return ids, labels
 
 
@@ -86,7 +95,8 @@ def evaluate_nll(host, tok, items: list[dict], cfg: A3Config, *, arm: str) -> li
             host.set_memory(encode_memory(host.model, tok, item["blocks"], cfg))
         else:
             host.set_memory(None)
-        ids, labels = encode_pair(tok, prompt, item["target"], cfg.device)
+        ids, labels = encode_pair(tok, prompt, item["target"], cfg.device,
+                                  content_only=False)
         with torch.no_grad():
             loss = host(input_ids=ids, labels=labels).loss
         host.set_memory(None)
@@ -230,6 +240,7 @@ def main():
     ap.add_argument("--max-test", type=int, default=0)
     ap.add_argument("--eval-arms", default="a3,prompt")
     ap.add_argument("--eval-mode", choices=("gen", "nll", "both"), default="gen")
+    ap.add_argument("--content-only", action="store_true")
     ap.add_argument("--balance",
                     choices=("none", "class", "posonly"), default="class")
     args = ap.parse_args()
@@ -302,7 +313,8 @@ def main():
                 host.set_memory(mem)
             else:
                 host.set_memory(encode_memory(host.model, tok, item["blocks"], cfg))
-            ids, labels = encode_pair(tok, item["query"], item["target"], cfg.device)
+            ids, labels = encode_pair(tok, item["query"], item["target"],
+                                      cfg.device, args.content_only)
             raw = host(input_ids=ids, labels=labels).loss
             w = w_ctl if item["is_control"] else w_pos
             loss = raw * w
