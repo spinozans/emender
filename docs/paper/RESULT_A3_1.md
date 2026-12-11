@@ -131,7 +131,29 @@ English prompt). Because prefill hidden states are what the KV cache stores,
 the adapter is not nudging logits: it is **corrupting the host's internal state**,
 and the corruption persists into decoding.
 
-**Boundary statement of the lane.** A bounded, learned cross-attention channel
+## Amendment A5: the boundary claim is WITHDRAWN (data starvation)
+
+The A4 boundary statement above is withdrawn. Its cause was found in the LoRA
+runs: **training loss reaches 0.0000 by step 50** on this lane's training set,
+which is 606 positive items. A 15M-parameter adapter (or LoRA) trained on 606
+examples memorises them instantly; generation then degrades into token
+repetition. Every "cannot emit" result in A1-A4 was therefore measured with a
+data:parameter ratio of roughly 1:25,000 positives per parameter — a
+configuration in which memorisation, not learning, is the expected outcome.
+
+That does not make the earlier numbers wrong as measurements; it makes the
+*inference* wrong. "The frozen host cannot express injected information" was
+never tested on a training set large enough to distinguish memorisation from
+learning. The fixtures generator can emit unlimited items and was instant:
+42,000 positives / 84,000 controls were generated in seconds, giving 25,117
+training positives. Training on 6,000 of those with lr 1e-4 for a single epoch
+is now running, with the same comparator (in-context 0.220) and the same test
+kinds.
+
+No conclusion about composition or emission should be quoted from this lane
+until that run reports.
+
+**Boundary statement of the lane (superseded by Amendment A5).** A bounded, learned cross-attention channel
 to retrieved evidence reliably *informs* a frozen 8B — target NLL on hard
 composition drops 9.54 vs 10.40 bits — and reliably *cannot make it speak*: 0.000
 exact match under every regime tried, against 0.220 for prompt injection. The
