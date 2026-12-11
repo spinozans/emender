@@ -24,8 +24,8 @@ host) and measured something that was not the system.
 | part | choice | measured basis |
 |---|---|---|
 | corpus | `sal-stride/stride10g/c10g-k6.sxi2` (7.3 GB, 1/64) + source `/mnt/nvme2n1/erikg/pf-10gb.txt` | recall@20 0.105 at 10 GB; `mem --serve` 1.56 ms uncontended |
-| host | Qwen/Qwen4-35B-A3B-FP8, vLLM, one GPU (thinking on/off to be probe-verified) | a host that can sit in-band on hard tasks is required before any thinking claim |
-| retrieval | `xsa mem --serve` framed (u32 len + bytes), query = suffix of live context, k positions; NEVER one-shot loops, NEVER `branches --corpus` | XSA discipline |
+| host | Qwen/Qwen4-35B-A3B-FP8 (59 GB), vLLM 0.35, TP=2 on GPUs 4,5; thinking on/off to be probe-verified | a host that can sit in-band on hard tasks is required before any thinking claim |
+| retrieval | two paths, both answer-free: **gate** = persistent `xsa mem --serve` longest match (serve latency); **positions** = one-shot `xsa mem -k N --jsonl` (measured 60 ms on the 7.3 GB container) at consult events only. A serve-mode positions API is requested from sxgc (DM 2026-12-11, read); until it lands, 60 ms/consult is the v1 path and the real-time gap is reported | XSA discipline; `mem --serve` 1.56 ms @ 7.8 GB; never one-shot per token, never `branches --corpus` |
 | representation | mmap seek into source at each position → **match-local ±750 B block**, deduped; never head-1500 | the +0.7083 lever |
 | gate | answer-free only: exact-suffix positions exist AND query entity coverage in the retrieved block ≥ θ; θ chosen on DEV only, frozen in `INTEGRATED_CONSTANTS.json` before test; one threshold, parent-owned | coverage rule; presence-gate and genericity failures |
 | delivery | SHOW with a dev-selected template from a small frozen set **per host** (the instruction effect reverses by host, +13/−8.5); never COPY or INJECT in v1 | SHOW 12.0 vs COPY 0 / INJECT 4.0 |
@@ -87,6 +87,7 @@ is trustworthy) stay separate sentences.
 
 - container: `/mnt/nvme2n1/erikg/sal-stride/stride10g/c10g-k6.sxi2` (7.3 GB)
 - source: `/mnt/nvme2n1/erikg/pf-10gb.txt` (9.4 GB)
-- xsa: `/home/erikg/sxgc/xsa/target/release/xsa` (`mem` subcommand, `--serve`)
-- host: `Qwen/Qwen4-35B-A3B-FP8` downloading to `/mnt/nvme2n1/erikg/hf`
+- xsa: `/home/erikg/sxgc/xsa/target/release/xsa` (`mem` subcommand; `--serve` for longest-match, one-shot `--jsonl` for positions)
+- host: `Qwen/Qwen4-35B-A3B-FP8` at `/mnt/nvme2n1/erikg/hf` (59 GB, TP=2 on GPUs 4,5, vLLM 0.35, port 8121)
+- code: `integrated/` (xsa_client, blocks, gate, constants, tests) — 5 tests pass incl. self-offset position recovery in the 10 GB index
 - old host kept for A/B: Qwen3-14B vLLM server pid 3225814 on GPU 7
