@@ -1,0 +1,83 @@
+{
+  "xsa": "/home/erikg/.cargo/bin/xsa-1cfcdd6d757c",
+  "source": "/mnt/nvme2n1/erikg/pf-10gb.txt",
+  "queries": 16,
+  "depths": [
+    1024,
+    512,
+    256,
+    128,
+    64
+  ],
+  "xsa_version": "xsa version=0.1.0 git=1cfcdd6d757cf475e713216440789fa33bc86b63 source_sha256=dbe8b01f3529a53ff4be15c179fa01914b8f52e054ffd21b5a5653d66e6906bb bundle=736cbc7522ac2da75f8a48fa6d3f1abee5569f20969110638ee2e6dcfb75b5de features=consumers:present,naming:msd_radix,plans:present,resume:present,rows:file_backed,session:present,shards:present,typed_naming:present,vocab:present stage_hash_count=10",
+  "loadavg_at_measure": 6.13,
+  "builds_running_at_measure": 0,
+  "k6": {
+    "container": "/mnt/nvme2n1/erikg/sal-stride/stride10g/c10g-k6.sxi2",
+    "container_bytes": 7780454408,
+    "queries": 16,
+    "depths": [
+      1024,
+      512,
+      256,
+      128,
+      64
+    ],
+    "rungs_frame_ms": {
+      "p50": 18.209357745945454,
+      "p95": 26.13633032888174,
+      "p99": 26.13633032888174,
+      "max": 28.863965533673763
+    },
+    "one_shot_ms": {
+      "p50": 65.15949312597513,
+      "p95": 75.57786256074905,
+      "p99": 75.57786256074905,
+      "max": 78.3383073285222
+    },
+    "positions_per_frame": 1,
+    "rungs_per_frame": 5,
+    "docids_present": true,
+    "sample_frame": {
+      "best_len": 64,
+      "occurrences": 1
+    }
+  },
+  "sa32": {
+    "container": "/mnt/nvme2n1/erikg/sal-stride/stride10g/c10g-sa32.sxi2",
+    "container_bytes": 8214814896,
+    "queries": 16,
+    "depths": [
+      1024,
+      512,
+      256,
+      128,
+      64
+    ],
+    "rungs_frame_ms": {
+      "p50": 16.467871144413948,
+      "p95": 19.80773638933897,
+      "p99": 19.80773638933897,
+      "max": 21.680133417248726
+    },
+    "one_shot_ms": {
+      "p50": 48.23724366724491,
+      "p95": 56.4484940841794,
+      "p99": 56.4484940841794,
+      "max": 56.869444437325
+    },
+    "positions_per_frame": 1,
+    "rungs_per_frame": 5,
+    "docids_present": true,
+    "sample_frame": {
+      "best_len": 64,
+      "occurrences": 1
+    }
+  },
+  "verdict": {
+    "p95_ratio_sa32_over_k6": 0.7578621841739807,
+    "p50_ratio_sa32_over_k6": 0.9043630958417921,
+    "tail_collapsed": true
+  },
+  "status": "complete"
+}
