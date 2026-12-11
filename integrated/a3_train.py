@@ -98,6 +98,41 @@ def evaluate_nll(host, tok, items: list[dict], cfg: A3Config, *, arm: str) -> li
     return out_rows
 
 
+def first_token_bits(host, tok, items: list[dict], cfg: A3Config, *,
+                     arm: str) -> list[dict]:
+    """Bits on the FIRST answer token only.
+
+    Whole-target NLL averages the answer against the model's drift text, which
+    is why the channel can measure better while generating worse. This isolates
+    the composition question: does memory make the first answer token likelier?
+    """
+    rows = []
+    for item in items:
+        prompt = item["query"] if arm == "a3" else (
+            "\n".join(item["blocks"]) + "\n" + item["query"])
+        if arm == "a3":
+            host.set_memory(encode_memory(host.model, tok, item["blocks"], cfg))
+        else:
+            host.set_memory(None)
+        p_ids = tok(prompt, return_tensors="pt",
+                    add_special_tokens=False)["input_ids"].to(cfg.device)
+        t_ids = tok(item["target"], return_tensors="pt",
+                    add_special_tokens=False)["input_ids"]
+        if t_ids.numel() == 0:
+            host.set_memory(None)
+            continue
+        first = int(t_ids[0, 0].item())
+        ids = torch.cat([p_ids, torch.tensor([[first]], device=cfg.device)], dim=1)
+        with torch.no_grad():
+            logits = host(input_ids=ids).logits
+        lp = torch.log_softmax(logits[0, p_ids.shape[1] - 1].float(), dim=-1)
+        host.set_memory(None)
+        rows.append({"id": item["id"], "arm": arm, "group": item["group"],
+                     "kind": item["kind"], "is_control": item["is_control"],
+                     "first_token_bits": float(-lp[first]) / 0.6931471805599453})
+    return rows
+
+
 def evaluate(host, tok, items: list[dict], cfg: A3Config, *, arm: str,
              max_new: int = 12) -> list[dict]:
     rows = []
@@ -287,9 +322,11 @@ def main():
         eval_items = (hard + rest)[:args.max_test] if hard else test[:args.max_test]
     rows = []
     nll_rows = []
+    ft_rows = []
     for arm in [a.strip() for a in args.eval_arms.split(",") if a.strip()]:
         if args.eval_mode in ("nll", "both"):
             nll_rows.extend(evaluate_nll(host, tok, eval_items, cfg, arm=arm))
+            ft_rows.extend(first_token_bits(host, tok, eval_items, cfg, arm=arm))
         if args.eval_mode in ("gen", "both"):
             rows.extend(evaluate(host, tok, eval_items, cfg, arm=arm,
                                  max_new=8 if args.smoke else 12))
@@ -303,6 +340,15 @@ def main():
         (out_path.parent / f"a3_nll_{out_path.stem}.json").write_text(
             json.dumps(summary_nll, indent=2))
         print("NLL:", json.dumps(summary_nll, indent=2), flush=True)
+        agg2 = {}
+        for r in ft_rows:
+            agg2.setdefault(f"{r['arm']}/{r['group']}", []).append(
+                r["first_token_bits"])
+        summary_ft = {k: {"n": len(v), "mean_bits": sum(v) / len(v)}
+                      for k, v in agg2.items()}
+        (out_path.parent / f"a3_firsttok_{out_path.stem}.json").write_text(
+            json.dumps(summary_ft, indent=2))
+        print("FIRST_TOKEN:", json.dumps(summary_ft, indent=2), flush=True)
     with out_path.open("w") as fh:
         for r in rows:
             fh.write(json.dumps(r) + "\n")
