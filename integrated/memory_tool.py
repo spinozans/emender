@@ -1,14 +1,9 @@
 """`memory_search` backend for R2 action rollouts.
 
-The query compiler is deliberately small and explicit. A natural-language
-query like "service svc-knhufd" exact-matches only the alias document (the
-space before the identifier is part of the suffix); the bare identifier finds
-both the alias and the endpoint document. So the tool issues the full query
-plus identifier/suffix kernels, unions positions with provenance, and clips
-blocks to document boundaries.
-
-This is a recall-first query compiler; the serving path will later use the
-persistent index and a learned router. Every call is logged by the runner.
+Query compilation is deliberately explicit: identifier and suffix kernels
+first, natural-language query last, then up to one bounded identifier hop
+(alias -> service, error code -> runbook). Blocks are clipped to document
+boundaries, so the first hop cannot leak the second.
 """
 from __future__ import annotations
 
@@ -30,29 +25,38 @@ STOPWORDS = {
     "remediation", "command", "alias", "memory", "please", "exact", "value",
 }
 _TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
+_HOP_ID = re.compile(r"\b(?:alias|svc|E)-[A-Za-z0-9-]+\b", re.I)
 
 
 def query_variants(query: str, max_variants: int = 8) -> list[str]:
-    """Deterministic query kernels: full text, suffix phrases, identifiers."""
+    """Deterministic query kernels: identifiers first, suffix phrases next,
+    full natural-language query last."""
     base = " ".join(query.strip().split())
     if not base:
         return []
-    out = [base]
     tokens = _TOKEN.findall(base)
+    ids = []
     for tok in reversed(tokens):
         low = tok.lower()
         identifier = (any(c.isdigit() for c in tok) or "-" in tok
                       or "_" in tok or len(tok) >= 12)
         if low in STOPWORDS and not identifier:
             continue
-        if identifier and tok not in out:
-            out.append(tok)
+        if identifier and tok not in ids:
+            ids.append(tok)
+    suffixes = []
     for n in (3, 2):
         if len(tokens) >= n:
             cand = " ".join(tokens[-n:])
-            if cand not in out and not all(
+            if cand not in ids and cand != base and not all(
                     t.lower() in STOPWORDS for t in tokens[-n:]):
-                out.append(cand)
+                suffixes.append(cand)
+    if ids:
+        out = ids + suffixes
+        if base not in out:
+            out.append(base)
+    else:
+        out = [base] + [s for s in suffixes if s != base]
     return out[:max_variants]
 
 
@@ -65,59 +69,86 @@ def render_hits(xsa: str, container: str, source_path: str, query: str,
                 *, k: int = 8, min_len: int = 3, before: int = 160,
                 after: int = 480, max_blocks: int = 6,
                 max_chars: int = 8000, doc_manifest: dict | None = None,
-                variants: list[str] | None = None) -> str:
+                variants: list[str] | None = None, hop: int = 1) -> str:
     variants = variants if variants is not None else query_variants(query)
     if not variants:
         return "[memory] empty query"
     source = SourceMap(source_path)
     docs = DocMap(xsa, container)
     positions_client = OneShotPositions(xsa, container, k=k, min_len=min_len)
-    hits = []
-    seen_positions = set()
-    for variant in variants:
-        match = positions_client.query(variant.encode("utf-8", errors="replace"))
-        if not match.positions:
-            continue
-        docids = {}
-        try:
-            docids = docs.doc_of(match.positions)
-        except Exception:
-            pass
-        for p in match.positions:
-            if p in seen_positions:
+    query_words = set(re.findall(r"[A-Za-z0-9_.-]+", query.lower()))
+
+    def gather(variants_to_use, seen_positions, score_floor=0.0):
+        hits = []
+        for variant in variants_to_use:
+            match = positions_client.query(variant.encode("utf-8", errors="replace"))
+            if not match.positions:
                 continue
-            seen_positions.add(p)
+            try:
+                docids = docs.doc_of(match.positions)
+            except Exception:
+                docids = {}
             score = (match.mem_len + 1) / math.log2(2 + match.occurrences)
-            hits.append((score, p, docids.get(p), variant, match.mem_len))
-    if not hits:
-        source.close()
-        return f"[memory] no exact match (variants={variants})"
-    hits.sort(key=lambda h: (-h[0], h[2] if h[2] is not None else -1, h[1]))
-    seen_blocks = set()
-    parts = []
-    total = 0
-    for score, p, docid, variant, mem_len in hits:
-        start = max(0, p - before)
-        end = min(len(source), p + after)
-        if doc_manifest is not None and docid is not None:
-            bounds = doc_manifest.get(docid)
-            if bounds is not None:
-                start = max(start, bounds[0])
-                end = min(end, bounds[1])
-        if end <= start:
-            continue
-        key = (start, end)
-        if key in seen_blocks:
-            continue
-        seen_blocks.add(key)
-        text = source.slice(start, end).decode("utf-8", errors="replace")
-        header = (f"--- memory hit doc={docid} pos={p} match={variant!r} "
-                  f"mem_len={mem_len} ---\n")
-        chunk = header + text
-        parts.append(chunk)
-        total += len(chunk)
-        if len(parts) >= max_blocks or total >= max_chars:
-            break
+            for p in match.positions:
+                if p in seen_positions:
+                    continue
+                seen_positions.add(p)
+                hits.append((score + score_floor, p, docids.get(p),
+                             variant, match.mem_len))
+        return hits
+
+    def render(hits):
+        hits = sorted(hits, key=lambda h: (-h[0],
+                                           h[2] if h[2] is not None else -1,
+                                           h[1]))
+        seen_blocks = set()
+        per_variant = {}
+        parts = []
+        part_texts = []
+        total = 0
+        for score, p, docid, variant, mem_len in hits:
+            if per_variant.get(variant, 0) >= 2:
+                continue
+            start = max(0, p - before)
+            end = min(len(source), p + after)
+            if doc_manifest is not None and docid is not None:
+                bounds = doc_manifest.get(docid)
+                if bounds is not None:
+                    start = max(start, bounds[0])
+                    end = min(end, bounds[1])
+            if end <= start:
+                continue
+            key = (start, end)
+            if key in seen_blocks:
+                continue
+            seen_blocks.add(key)
+            per_variant[variant] = per_variant.get(variant, 0) + 1
+            text = source.slice(start, end).decode("utf-8", errors="replace")
+            header = (f"--- memory hit doc={docid} pos={p} match={variant!r} "
+                      f"mem_len={mem_len} ---\n")
+            parts.append(header + text)
+            part_texts.append(text)
+            total += len(header) + len(text)
+            if len(parts) >= max_blocks or total >= max_chars:
+                break
+        return parts, part_texts
+
+    seen_positions = set()
+    hits = gather(variants, seen_positions)
+    parts, part_texts = render(hits)
+    if hop > 0 and parts:
+        hop_ids = []
+        for text in part_texts:
+            for tok in _HOP_ID.findall(text):
+                low = tok.lower()
+                if low not in query_words and low not in hop_ids:
+                    hop_ids.append(low)
+        new_hits = []
+        for hop_id in hop_ids[:2]:
+            new_hits.extend(gather([hop_id], seen_positions, score_floor=-100.0))
+        if new_hits:
+            hits.extend(new_hits)
+            parts, part_texts = render(hits)
     source.close()
     return "\n".join(parts) if parts else "[memory] no blocks"
 
@@ -130,7 +161,9 @@ if __name__ == "__main__":
     ap.add_argument("--doc-manifest", default=None)
     ap.add_argument("--query", nargs="*", required=True)
     ap.add_argument("--max-chars", type=int, default=8000)
+    ap.add_argument("--hops", type=int, default=1)
     args = ap.parse_args()
     manifest = load_doc_manifest(args.doc_manifest) if args.doc_manifest else None
     print(render_hits(args.xsa, args.index, args.source, " ".join(args.query),
-                      max_chars=args.max_chars, doc_manifest=manifest))
+                      max_chars=args.max_chars, doc_manifest=manifest,
+                      hop=args.hops))

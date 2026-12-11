@@ -97,14 +97,15 @@ case "${MEMORY_MODE:-disabled}" in
 esac
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/opt/emender /usr/local/bin/python -m integrated.memory_tool \
   --xsa /opt/xsa --index /opt/r2/r2.sxi2 --source /opt/r2/corpus.bin \
-  --doc-manifest /opt/r2/docs_manifest.json --query "$@"
+  --doc-manifest /opt/r2/docs_manifest.json --hops "${MEMORY_HOPS:-1}" --query "$@"
 """)
     script.chmod(0o755)
     return script
 
 
 def docker_command(workspace: Path, bin_dir: Path, r2_dir: Path,
-                   oracle_dir: Path | None, mode: str, command: str) -> list[str]:
+                   oracle_dir: Path | None, mode: str, command: str,
+                   hops: int = 1) -> list[str]:
     tool_mode = {"no_memory": "disabled", "oracle": "oracle",
                  "retrieved": "retrieved"}.get(mode, mode)
     args = [
@@ -120,6 +121,7 @@ def docker_command(workspace: Path, bin_dir: Path, r2_dir: Path,
         "-e", "PYTHONPATH=/opt/emender",
         "-e", "PYTHONDONTWRITEBYTECODE=1",
         "-e", f"MEMORY_MODE={tool_mode}",
+        "-e", f"MEMORY_HOPS={hops}",
     ]
     if tool_mode == "retrieved":
         args += ["-v", f"{r2_dir}:/opt/r2:ro"]
@@ -131,7 +133,7 @@ def docker_command(workspace: Path, bin_dir: Path, r2_dir: Path,
 
 def run_task(task: dict, arm: str, *, base_url: str, model: str,
              thinking: bool, r2_dir: Path, run_root: Path,
-             max_steps: int, max_tokens: int) -> dict:
+             max_steps: int, max_tokens: int, memory_hops: int = 1) -> dict:
     from pathlib import Path as _P
     task_id = task["id"]
     ws = run_root / "workspaces" / arm / task_id
@@ -145,9 +147,9 @@ def run_task(task: dict, arm: str, *, base_url: str, model: str,
     oracle_dir = run_dir / "oracle"
     oracle_dir.mkdir(exist_ok=True)
     corpus_files = sorted((r2_dir / "corpus").iterdir())
-    corpus_texts = {i: p.read_bytes().decode("utf-8", errors="replace")
-                    for i, p in enumerate(corpus_files)}
-    oracle_text = "\n\n".join(corpus_texts[d] for d in task["oracle_docids"])
+    oracle_text = "\n\n".join(
+        corpus_files[d].read_bytes().decode("utf-8", errors="replace")
+        for d in task["oracle_docids"])
     (oracle_dir / "oracle.txt").write_text(oracle_text)
     bin_dir = run_root / "bin"
     write_memory_tool(bin_dir)
@@ -191,7 +193,8 @@ def run_task(task: dict, arm: str, *, base_url: str, model: str,
             memory_calls += 1
         try:
             cp = subprocess.run(
-                docker_command(ws, bin_dir, r2_dir, oracle_dir, arm, command),
+                docker_command(ws, bin_dir, r2_dir, oracle_dir, arm, command,
+                                       hops=memory_hops),
                 cwd=str(ws), capture_output=True, text=True, timeout=45)
             obs = (f"Exit code: {cp.returncode}\n"
                    f"{cp.stdout[-3000:]}{cp.stderr[-3000:]}")
@@ -216,7 +219,7 @@ def run_task(task: dict, arm: str, *, base_url: str, model: str,
 def run_suite(r2_dir: Path, out_root: Path, arm: str, *, base_url: str,
               model: str, thinking: bool, n_per_type: int | None,
               max_steps: int, max_tokens: int, task_ids: set[str] | None = None,
-              run_id: str | None = None) -> dict:
+              run_id: str | None = None, memory_hops: int = 1) -> dict:
     run_id = run_id or time.strftime("%Y%m%d-%H%M%S")
     run_root = out_root / run_id
     tasks = load_tasks(r2_dir / "tasks.jsonl")
@@ -232,7 +235,8 @@ def run_suite(r2_dir: Path, out_root: Path, arm: str, *, base_url: str,
         try:
             res = run_task(task, arm, base_url=base_url, model=model,
                            thinking=thinking, r2_dir=r2_dir, run_root=run_root,
-                           max_steps=max_steps, max_tokens=max_tokens)
+                           max_steps=max_steps, max_tokens=max_tokens,
+                           memory_hops=memory_hops)
         except Exception as e:
             res = {"task_id": task["id"], "arm": arm, "error": repr(e)[:2000],
                    "verification": {"passed": False, "checks": {}}}
@@ -273,6 +277,7 @@ if __name__ == "__main__":
     ap.add_argument("--max-steps", type=int, default=8)
     ap.add_argument("--max-tokens", type=int, default=400)
     ap.add_argument("--run-id", default=None)
+    ap.add_argument("--memory-hops", type=int, default=1)
     ap.add_argument("--task-ids", default=None)
     args = ap.parse_args()
     run_suite(Path(args.r2), Path(args.out), args.arm,
@@ -280,4 +285,4 @@ if __name__ == "__main__":
               thinking=args.thinking == "on", n_per_type=args.n_per_type,
               max_steps=args.max_steps, max_tokens=args.max_tokens,
               task_ids=set(args.task_ids.split(",")) if args.task_ids else None,
-              run_id=args.run_id)
+              run_id=args.run_id, memory_hops=args.memory_hops)

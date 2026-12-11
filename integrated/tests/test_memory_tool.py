@@ -14,7 +14,7 @@ CONST = json.loads(Path("integrated/constants.json").read_text())
 
 def test_query_variants_include_identifier_not_natural_suffix():
     assert query_variants("service svc-knhufd") == [
-        "service svc-knhufd", "svc-knhufd"]
+        "svc-knhufd", "service svc-knhufd"]
     assert "svc-pedjjx" in query_variants(
         "service handbook svc-pedjjx host port token")
     assert "E-3722" in query_variants("E-3722 remediation command")
@@ -40,3 +40,17 @@ def test_identifier_query_reaches_endpoint_document(tmp_path):
     for block in text.split("--- memory hit"):
         if "ALIAS REGISTRY" in block:
             assert "SERVICE ENDPOINTS" not in block
+
+    alias_doc = next(d for d in hop["oracle_docids"]
+                     if "ALIAS REGISTRY" in texts[d])
+    alias = texts[alias_doc].splitlines()[1].split()[0]
+    hop0 = render_hits(CONST["xsa"], str(out / "r2.sxi2"),
+                       str(out / "corpus.bin"), alias,
+                       doc_manifest=manifest, hop=0)
+    assert "SERVICE ENDPOINTS" not in hop0
+    hop1 = render_hits(CONST["xsa"], str(out / "r2.sxi2"),
+                       str(out / "corpus.bin"), alias,
+                       doc_manifest=manifest, hop=1)
+    assert "ALIAS REGISTRY" in hop1
+    assert "SERVICE ENDPOINTS" in hop1
+    assert "port =" in hop1
