@@ -29,7 +29,7 @@ def test_docker_arm_isolation(tmp_path):
     ret = docker_command(ws, bindir, tmp_path / "r2", tmp_path / "oracle",
                          "retrieved", "true")
     assert "MEMORY_MODE=retrieved" in ret
-    assert any("/opt/r2:ro" in x for x in ret)
+    assert any("/opt/r2/r2.sxi2:ro" in x for x in ret)
     assert not any("/opt/oracle:ro" in x for x in ret)
     oracle = docker_command(ws, bindir, tmp_path / "r2", tmp_path / "oracle",
                             "oracle", "true")

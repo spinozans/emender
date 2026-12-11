@@ -20,18 +20,23 @@ def _sha256_bytes(data: bytes) -> str:
 
 
 def build(r2_dir: Path, source_path: Path, out_dir: Path, *, xsa: str,
-          n_chunks: int, chunk_bytes: int, seed: int = 20261211) -> dict:
-    if out_dir.exists():
-        shutil.rmtree(out_dir)
+          n_chunks: int, chunk_bytes: int, seed: int = 20261211,
+          resume: bool = False, reuse_corpus: bool = False,
+          timeout: float = 43200) -> dict:
     corpus_dir = out_dir / "corpus"
-    corpus_dir.mkdir(parents=True)
+    have_corpus = (reuse_corpus and corpus_dir.exists()
+                   and any(corpus_dir.iterdir()))
+    if not have_corpus and out_dir.exists():
+        shutil.rmtree(out_dir)
+    corpus_dir.mkdir(parents=True, exist_ok=True)
     old_meta = json.loads((r2_dir / "meta.json").read_text())
     old_manifest = json.loads((r2_dir / "docs_manifest.json").read_text())
     tasks = [json.loads(line) for line in
              (r2_dir / "tasks.jsonl").read_text().splitlines()]
-    for src in sorted((r2_dir / "corpus").iterdir()):
-        shutil.copy2(src, corpus_dir / src.name)
-    shutil.copy2(r2_dir / "tasks.jsonl", out_dir / "tasks.jsonl")
+    if not have_corpus:
+        for src in sorted((r2_dir / "corpus").iterdir()):
+            shutil.copy2(src, corpus_dir / src.name)
+        shutil.copy2(r2_dir / "tasks.jsonl", out_dir / "tasks.jsonl")
 
     answer_tokens = sorted({
         tok.encode() for task in tasks for tok in task["answer_tokens"]
@@ -44,22 +49,23 @@ def build(r2_dir: Path, source_path: Path, out_dir: Path, *, xsa: str,
     if source_size < chunk_bytes:
         raise ValueError("source shorter than one chunk")
     used = []
-    with source_path.open("rb") as f:
-        for i in range(n_chunks):
-            start = rng.randrange(0, source_size - chunk_bytes)
-            f.seek(start)
-            data = f.read(chunk_bytes)
-            tries = 0
-            while any(tok in data for tok in answer_tokens) and tries < 20:
+    if not have_corpus:
+        with source_path.open("rb") as f:
+            for i in range(n_chunks):
                 start = rng.randrange(0, source_size - chunk_bytes)
                 f.seek(start)
                 data = f.read(chunk_bytes)
-                tries += 1
-            if any(tok in data for tok in answer_tokens):
-                raise RuntimeError("could not sample a leak-free distractor chunk")
-            (corpus_dir / f"zzz_dist_{i:06d}.bin").write_bytes(data)
-            used.append({"file": f"zzz_dist_{i:06d}.bin", "source_start": start,
-                         "bytes": len(data), "sha256": _sha256_bytes(data)})
+                tries = 0
+                while any(tok in data for tok in answer_tokens) and tries < 20:
+                    start = rng.randrange(0, source_size - chunk_bytes)
+                    f.seek(start)
+                    data = f.read(chunk_bytes)
+                    tries += 1
+                if any(tok in data for tok in answer_tokens):
+                    raise RuntimeError("could not sample a leak-free distractor chunk")
+                (corpus_dir / f"zzz_dist_{i:06d}.bin").write_bytes(data)
+                used.append({"file": f"zzz_dist_{i:06d}.bin", "source_start": start,
+                             "bytes": len(data), "sha256": _sha256_bytes(data)})
 
     files = sorted(corpus_dir.iterdir(), key=lambda p: p.name.encode())
     manifest = []
@@ -83,16 +89,22 @@ def build(r2_dir: Path, source_path: Path, out_dir: Path, *, xsa: str,
         else:
             row["task_id"] = None
             row["distractor"] = next(
-                u for u in used if u["file"] == path.name)
+                (u for u in used if u["file"] == path.name),
+                {"file": path.name, "source_start": None})
         manifest.append(row)
     (out_dir / "docs_manifest.json").write_text(json.dumps(manifest, indent=2))
-    (out_dir / "corpus.bin").write_bytes(bytes(corpus))
+    corpus_path = out_dir / "corpus.bin"
+    if not (corpus_path.exists()
+            and corpus_path.stat().st_size == len(corpus)):
+        corpus_path.write_bytes(bytes(corpus))
     index_path = out_dir / "r2.sxi2"
     import subprocess
+    cmd = [xsa, "build", "--input", str(corpus_dir), "-o", str(index_path)]
+    if not resume:
+        cmd.append("--no-resume")
     r = subprocess.run(
-        _argv([xsa, "build", "--input", str(corpus_dir), "-o", str(index_path),
-               "--no-resume"]),
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=3600)
+        _argv(cmd),
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
     if r.returncode != 0:
         raise RuntimeError(f"xsa build failed: {r.stderr[-500:]!r}")
     # Oracle docids are unchanged because task files sort before zzz_dist_*.
@@ -126,6 +138,9 @@ if __name__ == "__main__":
     ap.add_argument("--chunks", type=int, default=128)
     ap.add_argument("--chunk-bytes", type=int, default=1 << 20)
     ap.add_argument("--seed", type=int, default=20261211)
+    ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--reuse-corpus", action="store_true")
     args = ap.parse_args()
     build(Path(args.r2), Path(args.source), Path(args.out), xsa=args.xsa,
-          n_chunks=args.chunks, chunk_bytes=args.chunk_bytes, seed=args.seed)
+          n_chunks=args.chunks, chunk_bytes=args.chunk_bytes, seed=args.seed,
+          resume=args.resume, reuse_corpus=args.reuse_corpus)
