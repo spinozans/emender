@@ -22,9 +22,12 @@ def test_positives_require_composition_and_are_correct():
             assert sum(item["target"].strip() in b
                        for b in item["blocks"]) == 1, item["id"]
         assert item["necessary"], item["id"]
-        if item["kind"] in ("sum", "aggregate"):
+        if item["kind"] in ("sum", "aggregate", "sum3"):
             nums = [int(b.split("=")[-1]) for b in item["blocks"]]
             assert str(sum(nums)) == item["target"].strip()
+        elif item["kind"] == "nested":
+            nums = [int(b.split("=")[-1]) for b in item["blocks"]]
+            assert str((nums[0] + nums[1]) * nums[2]) == item["target"].strip()
         elif item["kind"] == "argmax":
             ports = [int(b.split("=")[-1]) for b in item["blocks"]]
             assert item["target"].strip() in item["blocks"][ports.index(max(ports))]
@@ -38,12 +41,20 @@ def test_matched_controls_are_present_and_non_derivable():
     assert len(data["control_items"]) == 2 * len(data["items"])
     assert all(c["derivable"] == 0 for c in data["control_items"])
     classes = {c["class"] for c in data["control_items"]}
-    assert classes == {"control_shuffled", "control_ablated"}
+    # A permutation is only a valid negative for order-sensitive kinds, so
+    # order-insensitive kinds get a cross-instance mix instead.
+    assert "control_ablated" in classes
+    assert classes <= {"control_shuffled", "control_ablated", "control_mixed"}
+    assert "control_mixed" in classes
     # Every control is a twin of a positive, with the same target.
     pos = {i["id"]: i for i in data["items"]}
     for c in data["control_items"]:
         parent = pos[c["of"]]
         assert c["target"] == parent["target"]
+        if c["class"] == "control_mixed":
+            # Different blocks entirely: the question's evidence is absent.
+            assert sorted(c["blocks"]) != sorted(parent["blocks"])
+            continue
         if c["class"] == "control_shuffled":
             # A permutation: same multiset, different order. Asserting a
             # different multiset here would be wrong by construction.

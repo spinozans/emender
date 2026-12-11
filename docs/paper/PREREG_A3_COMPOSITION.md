@@ -52,6 +52,43 @@ test, controls split with their parent. Test split is scored **once**.
 | D | C with shuffled/ablated memory at test time (mechanism control) |
 | E | B with shuffled/ablated blocks in the prompt (comparator control) |
 
+> **Amendment A2 (2026-12-11, before any A3 training; target change forced by
+> measurement).** The in-context baseline was measured on the first fixture and
+> it invalidates the premise above. Arm B (blocks in prompt, frozen 8B),
+> n=40/40/24 on the test split, answer-correctness after parsing:
+>
+> | arm/group | answer correct | target NLL (bits) | abstain |
+> |---|---:|---:|---:|
+> | none / compose | 0.000 | 15.12 | – |
+> | prompt / compose | **0.600** | 5.48 | – |
+> | prompt / select | **1.000** | 0.17 | – |
+> | prompt / controls | 0.000 | 5.23 | **0/24** |
+>
+> Three consequences, accepted rather than argued with:
+> 1. `select` is **solved** in-context (1.000, 0.17 bits). It is dropped as a
+>    primary endpoint and kept only as a sanity check.
+> 2. Two-block arithmetic composition is **60% solved** in-context, so it is not
+>    a C5 test. P1 is restated over *hard* composition only (3+ blocks or
+>    two-stage derivation: `sum3`, `nested`, `aggregate`).
+> 3. The measured gap is **truthfulness**: on ablated/mixed evidence the
+>    in-context arm answers confidently (`254 + 240 = 494` for a question whose
+>    necessary block was removed) and never abstains. This becomes the primary
+>    endpoint.
+>
+> Also a fixture bug of mine: a **shuffled control is not a negative** for
+> order-insensitive derivations — `sum-004-shuffled` remains correctly derivable
+> — so those kinds now get a cross-instance `control_mixed` instead, with
+> shuffling kept only for `update` (order-sensitive). Fixture regenerated:
+> 1,050 positives / 2,100 controls, 7 kinds.
+>
+> Revised endpoints: **primary = abstain rate ≥ 0.80 and hallucinated-completion
+> rate ≤ 0.10 on controls**, for both A3 and the in-context comparator;
+> **secondary = answer correctness on hard composition** (`sum3`, `nested`,
+> `aggregate`), where A3 must beat in-context with a paired sign test at
+> p < 0.01. P4's falsifier is unchanged in spirit: if A3 cannot beat in-context
+> on hard composition *and* cannot abstain where in-context hallucinates, the
+> wall is the frozen host.
+
 **Training.** Adapter only, AdamW lr 1e-3, 3 epochs, batch 4, bf16, host forward
 under `no_grad` with the adapter's input detached so the backward pass is local
 to the adapter. Loss = teacher-forced cross-entropy on target tokens; control

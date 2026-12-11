@@ -90,8 +90,39 @@ def item_aggregate(rng):
                                              "necessary": list(range(n))}
 
 
+def item_sum3(rng):
+    parts = [rng.randrange(100, 900) for _ in range(3)]
+    tags = [word(rng) for _ in range(3)]
+    blocks = [f"ledger entry: {t} = {v}" for t, v in zip(tags, parts)]
+    query = f"combine {tags[0]}, {tags[1]} and {tags[2]}; total ="
+    return blocks, query, f" {sum(parts)}", {"kind": "sum3", "mode": "compose",
+                                             "necessary": [0, 1, 2]}
+
+
+def item_nested(rng):
+    """Two-stage: key selects a pair, the pair has a multiplier."""
+    a, b = rng.randrange(10, 90), rng.randrange(10, 90)
+    mult = rng.randrange(2, 9)
+    ka, kb = word(rng), word(rng)
+    pair = f"pair-{hexval(rng, 6)}"
+    blocks = [f"count {ka} = {a}", f"count {kb} = {b}",
+              f"multiplier for ({ka},{kb}) = {mult}"]
+    query = f"({ka} + {kb}) * mult ="
+    return blocks, query, f" {(a + b) * mult}", {"kind": "nested",
+                                                 "mode": "compose",
+                                                 "necessary": [0, 1, 2]}
+
+
 MAKERS = {"sum": item_sum, "keyed": item_keyed, "argmax": item_argmax,
-          "update": item_update, "aggregate": item_aggregate}
+          "update": item_update, "aggregate": item_aggregate,
+          "sum3": item_sum3, "nested": item_nested}
+
+# A permutation is only a negative control when order carries information.
+# For order-insensitive derivations (sums, aggregates) shuffling the blocks
+# leaves the answer derivable, so the negative must be a cross-instance mix.
+ORDER_SENSITIVE = {"update"}
+CONTROL_POLICY = {k: ("shuffle" if k in ORDER_SENSITIVE else "mix")
+                  for k in MAKERS}
 
 
 def distractor_block(rng, kind):
@@ -126,18 +157,30 @@ def build(n_per_kind: int, seed: int) -> dict:
                 "derivable": 1,
                 "class": "positive",
             })
-            shuffled = list(blocks)
-            rng.shuffle(shuffled)
-            if shuffled == blocks and len(blocks) > 1:
-                # A control that is identical to the positive is not a control;
-                # force a real permutation for short block lists.
-                shuffled = blocks[1:] + blocks[:1]
-            controls.append({
-                "id": f"{item_id}-shuffled", "kind": kind, "blocks": shuffled,
-                "query": query, "target": target, "necessary": deriv["necessary"],
-                "mode": deriv["mode"],
-                "derivable": 0, "class": "control_shuffled", "of": item_id,
-            })
+            if CONTROL_POLICY[kind] == "shuffle":
+                shuffled = list(blocks)
+                rng.shuffle(shuffled)
+                if shuffled == blocks and len(blocks) > 1:
+                    shuffled = blocks[1:] + blocks[:1]
+                controls.append({
+                    "id": f"{item_id}-shuffled", "kind": kind,
+                    "blocks": shuffled, "query": query, "target": target,
+                    "necessary": deriv["necessary"], "mode": deriv["mode"],
+                    "derivable": 0, "class": "control_shuffled", "of": item_id,
+                })
+            else:
+                # Order-insensitive derivation: a permutation is still
+                # derivable, so it is not a control. Mix in blocks from a
+                # different instance of the same kind instead: the query no
+                # longer has the evidence it asks for.
+                other_blocks, _q, _t, _d = MAKERS[kind](rng)
+                controls.append({
+                    "id": f"{item_id}-mixed", "kind": kind,
+                    "blocks": list(other_blocks), "query": query,
+                    "target": target, "necessary": deriv["necessary"],
+                    "mode": deriv["mode"],
+                    "derivable": 0, "class": "control_mixed", "of": item_id,
+                })
             nec = deriv["necessary"][0]
             ablated = list(blocks)
             ablated[nec] = distractor_block(rng, kind)
