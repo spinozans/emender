@@ -121,11 +121,22 @@ def first_token_bits(host, tok, items: list[dict], cfg: A3Config, *,
         if t_ids.numel() == 0:
             host.set_memory(None)
             continue
-        first = int(t_ids[0, 0].item())
-        ids = torch.cat([p_ids, torch.tensor([[first]], device=cfg.device)], dim=1)
+        # Score the first CONTENT token, not the leading space of " 845":
+        # tokenising with a leading space makes token 0 whitespace, and
+        # "predict a space" is trivially certain (0.009 bits measured). The
+        # content index is the first token whose decoding is not whitespace.
+        content = 0
+        for j in range(t_ids.shape[1]):
+            if tok.decode([int(t_ids[0, j].item())]).strip():
+                content = j
+                break
+        prefix = t_ids[0, :content + 1]
+        first = int(prefix[-1].item())
+        ids = torch.cat([p_ids, prefix.unsqueeze(0).to(cfg.device)], dim=1)
         with torch.no_grad():
             logits = host(input_ids=ids).logits
-        lp = torch.log_softmax(logits[0, p_ids.shape[1] - 1].float(), dim=-1)
+        lp = torch.log_softmax(
+            logits[0, p_ids.shape[1] + content - 1].float(), dim=-1)
         host.set_memory(None)
         rows.append({"id": item["id"], "arm": arm, "group": item["group"],
                      "kind": item["kind"], "is_control": item["is_control"],
