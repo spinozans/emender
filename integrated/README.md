@@ -69,6 +69,9 @@ Receipts, raw server responses, and fixtures live under
 - Qwen/Qwen4-35B-A3B-FP8 weights are local (59 GB). Official vLLM/SGLang
   serving needs CUDA 13 / driver ≥580; this box is 570 / CUDA 12.8. Qwen4 is
   the target host and is **not** the current result host.
-- Qwen/Qwen3-30B-A3B is the A3B-class development host (TP=2, GPUs 4,5,
-  port 8122). It is scaffolding for pipeline/threshold validation only.
+- Qwen/Qwen3-30B-A3B-FP8 is the A3B-class development host (TP=1, GPU 4,
+  port 8122). The BF16 TP=2 route was abandoned after a shared-memory
+  broadcast deadlock; NCCL P2P is also disabled on this box
+  (`NCCL_P2P_DISABLE=1`, required for our two-GPU link). It is scaffolding
+  for pipeline/threshold validation only.
 - The 14B server (GPU 7) remains for A/B scaffolding.
