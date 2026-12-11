@@ -27,6 +27,7 @@ def analyze(rows: list[dict]) -> dict:
             matched = [r for r in cr if r["id"] in ids]
             c["volume_matched_ids"] = len(ids)
             c["refresh_vs_volume_matched"] = paired(matched, "refresh", "volume")
+            c["refresh_vs_volume_all"] = paired(cr, "refresh", "volume")
             c["refresh_vs_single"] = paired(cr, "refresh", "single")
             c["refresh_vs_no-store"] = paired(cr, "refresh", "no-store")
             c["volume_vs_no-store"] = paired(cr, "volume", "no-store")

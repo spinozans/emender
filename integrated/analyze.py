@@ -1,9 +1,7 @@
 """Paired analysis for integrated consult dev runs: bootstrap CIs + sign tests.
 
-Reads the raw run file (which embeds every server response) and recomputes
-per-arm bpb from the saved response? No: bpb is derived at scoring time with
-the seam rule; this module recomputes it from `bits`/`target_nbytes` in each
-record so a reviewer can check the arithmetic without re-calling the model.
+Reads the raw run file (which embeds every server response) and checks that
+each record's bpb equals bits/target_nbytes before computing paired statistics.
 """
 from __future__ import annotations
 
@@ -62,6 +60,8 @@ def paired(rows: list[dict], arm: str, base: str = "no-store") -> dict:
 
 
 def analyze(rows: list[dict]) -> dict:
+    for r in rows:
+        assert abs(r["bpb"] - r["bits"] / r["target_nbytes"]) < 1e-9
     out = {}
     for corpus in ("in_index", "fresh"):
         cr = [r for r in rows if r["corpus"] == corpus]
