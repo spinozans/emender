@@ -154,6 +154,7 @@ def main():
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--max-test", type=int, default=0)
     ap.add_argument("--eval-arms", default="a3,prompt")
+    ap.add_argument("--balance", choices=("none", "class"), default="class")
     args = ap.parse_args()
 
     data = json.loads(Path(args.data).read_text())
@@ -196,6 +197,19 @@ def main():
           flush=True)
     opt = torch.optim.AdamW(params, lr=args.lr)
 
+    # The first run collapsed to "abstain on everything" because controls were
+    # 68% of the training mix: silence was the loss-minimising strategy. Class
+    # weights equalise the two objectives instead of out-voting the harder one.
+    n_pos = sum(1 for it in train if not it["is_control"])
+    n_ctl = len(train) - n_pos
+    if args.balance == "class" and n_pos and n_ctl:
+        w_pos = len(train) / (2.0 * n_pos)
+        w_ctl = len(train) / (2.0 * n_ctl)
+        print(f"[a3] class weights: positive={w_pos:.3f} control={w_ctl:.3f} "
+              f"(n_pos={n_pos} n_ctl={n_ctl})", flush=True)
+    else:
+        w_pos = w_ctl = 1.0
+
     t0 = time.time()
     step = 0
     for epoch in range(args.epochs):
@@ -206,14 +220,16 @@ def main():
             else:
                 host.set_memory(encode_memory(host.model, tok, item["blocks"], cfg))
             ids, labels = encode_pair(tok, item["query"], item["target"], cfg.device)
-            loss = host(input_ids=ids, labels=labels).loss
+            raw = host(input_ids=ids, labels=labels).loss
+            w = w_ctl if item["is_control"] else w_pos
+            loss = raw * w
             loss.backward()
             opt.step()
             opt.zero_grad()
             host.set_memory(None)
             step += 1
             if step % 50 == 0:
-                print(f"[a3] epoch {epoch} step {step} loss {loss.item():.4f} "
+                print(f"[a3] epoch {epoch} step {step} loss {raw.item():.4f} "
                       f"({time.time() - t0:.0f}s)", flush=True)
     print(f"[a3] trained {step} steps in {time.time() - t0:.0f}s", flush=True)
 
