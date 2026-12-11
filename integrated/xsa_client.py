@@ -34,6 +34,7 @@ class Match:
     qoff: int
     occurrences: int
     positions: tuple[int, ...]
+    truncated: bool = False
 
 
 def _argv(parts) -> list[bytes]:
@@ -62,7 +63,7 @@ class OneShotPositions:
             query = query[1:]
         if not query:
             return Match(query_len=0, mem_len=0, qoff=0, occurrences=0,
-                         positions=())
+                         positions=(), truncated=False)
         import time
         cmd = _argv([self.xsa, "mem", self.container, query, "-k", k or self.k, "--jsonl"])
         t0 = time.monotonic()
@@ -82,7 +83,7 @@ class OneShotPositions:
             # No MEM at all: xsa writes no JSON row, reports mems=0 on stderr.
             if b"mems=0" in r.stderr:
                 return Match(query_len=len(query), mem_len=0, qoff=0,
-                             occurrences=0, positions=())
+                             occurrences=0, positions=(), truncated=False)
             raise RuntimeError(
                 f"no positions JSON in xsa output: {r.stdout[-200:]!r} {r.stderr[-200:]!r}")
         qoff = int(row.get("query_start", 0))
@@ -92,6 +93,7 @@ class OneShotPositions:
             qoff=qoff,
             occurrences=int(row["occurrences"]),
             positions=tuple(int(p) for p in row.get("positions", ())),
+            truncated=bool(row.get("truncated", False)),
         )
 
 
@@ -161,6 +163,7 @@ class LongestMatchServe:
                  positions_lf_budget: int | None = None):
         self.timeout = timeout
         self.want_positions = positions
+        self.k = k
         self._err = tempfile.TemporaryFile(prefix="xsa-mem-serve-", suffix=".log")
         args = [xsa, "mem", container, "--serve", "-j", jobs,
                 "--min-len", min_len]
@@ -181,10 +184,11 @@ class LongestMatchServe:
         self.proc.stdin.write(struct.pack("<I", len(query)) + query)
         self.proc.stdin.flush()
         payload = self._frame()
-        return self.parse_payload(len(query), payload, self.want_positions)
+        return self.parse_payload(len(query), payload, self.want_positions, self.k)
 
     @staticmethod
-    def parse_payload(query_len: int, payload: bytes, want_positions: bool) -> Match:
+    def parse_payload(query_len: int, payload: bytes, want_positions: bool,
+                      k: int = 8) -> Match:
         if len(payload) < 16:
             raise RuntimeError(f"short mem --serve payload: {len(payload)}")
         mem_len, qoff, cnt = struct.unpack_from("<IIQ", payload, 0)
@@ -196,8 +200,10 @@ class LongestMatchServe:
             if len(payload) < 20 + 8 * n:
                 raise RuntimeError("positions frame truncated")
             positions = struct.unpack_from(f"<{n}Q", payload, 20) if n else ()
+        truncated = bool(want_positions and len(positions) < min(k, cnt))
         return Match(query_len=query_len, mem_len=mem_len, qoff=qoff,
-                     occurrences=cnt, positions=tuple(positions))
+                     occurrences=cnt, positions=tuple(positions),
+                     truncated=truncated)
 
     def _frame(self) -> bytes:
         import select

@@ -52,6 +52,11 @@ def decide_agreement(match: Match, source, c: dict) -> tuple[bool, dict]:
     """
     if match.mem_len < c["gate_min_mem_len"]:
         return False, {"reason": "no_exact_support", "mem_len": match.mem_len}
+    if getattr(match, "truncated", False):
+        return False, {"reason": "positions_truncated",
+                       "mem_len": match.mem_len,
+                       "positions": len(match.positions),
+                       "occurrences": match.occurrences}
     need = c["agree_bytes"]
     positions = list(match.positions)
     if len(positions) < c["agree_min_occ"] or match.occurrences < c["agree_min_occ"]:
