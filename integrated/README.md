@@ -55,8 +55,11 @@ the frozen wins.
   outside the workspace; oracle and necessity controls are explicit; memory
   blocks are clipped to document boundaries so the first hop cannot leak the
   second. Initial smoke after harness fixes: **oracle 6/6, retrieved 6/6,
-  no-memory 0/6**; full 24-task dev rerun with the query compiler in progress.
-  No action claim yet.
+  no-memory 0/6**. Full 24-task dev on the same toy corpus: **no-memory 0/24,
+  oracle 22/24, retrieved 24/24** after query/parser fixes. Real-Pile
+  distractor corpora are now in use (128 MB pilot complete; 10 GB build
+  running) with an explicit identifier-hop ablation. No test split has been
+  touched and no action claim is made yet.
 - `clusters.py` (match clustering/cache), `memory_tool.py` (document-bounded
   retrieval tool), and paired R2 analysis are in the test suite.
 - Qwen3-4B downloaded, serving on GPU 6, thinking on/off verified
@@ -67,7 +70,8 @@ the frozen wins.
   (fixed); verifier normalization and optional checks; bare commands needed a
   parser fallback; query construction with natural-language suffixes missed
   the endpoint document (fixed by the identifier/suffix query compiler);
-  finished multi-line shell scripts before DONE are now executed.
+  distractor hits are relevance-scored rather than document-ordered; oracle
+  reads only oracle docs instead of the whole corpus.
 
 ## Commands (repo root)
 

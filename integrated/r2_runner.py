@@ -209,6 +209,7 @@ def run_task(task: dict, arm: str, *, base_url: str, model: str,
         "task_id": task_id, "kind": task["kind"], "arm": arm,
         "model": model, "base_url": base_url, "thinking": thinking,
         "stop": stop, "steps": steps, "memory_calls": memory_calls,
+        "memory_hops": memory_hops,
         "verification": verdict, "workspace": str(ws),
         "wall_seconds": round(time.time() - t0, 2),
     }
@@ -249,6 +250,7 @@ def run_suite(r2_dir: Path, out_root: Path, arm: str, *, base_url: str,
               f"running={passed}/{len(results)}", flush=True)
     summary = {
         "run_id": run_id, "arm": arm, "model": model, "thinking": thinking,
+        "memory_hops": memory_hops,
         "tasks": len(results),
         "passed": sum(1 for r in results if r.get("verification", {}).get("passed")),
         "pass_rate": (sum(1 for r in results if r.get("verification", {}).get("passed"))

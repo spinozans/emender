@@ -98,6 +98,15 @@ def summarize(run_specs: list[tuple[Path, str]]) -> dict:
                 "pass": paired_diff(base, rows, task_score),
                 "subgoal": paired_diff(base, rows, subgoal_score),
             }
+    for i, (root_a, arm_a) in enumerate(run_specs):
+        for root_b, arm_b in run_specs[i + 1:]:
+            a = load_arm(root_a, arm_a)
+            b = load_arm(root_b, arm_b)
+            out["comparisons"][
+                f"{root_a.name}:{arm_a}_vs_{root_b.name}:{arm_b}"] = {
+                "pass": paired_diff(a, b, task_score),
+                "subgoal": paired_diff(a, b, subgoal_score),
+            }
     return out
 
 
