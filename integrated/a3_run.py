@@ -109,6 +109,7 @@ class InjectedHost(nn.Module):
         for p in self.model.parameters():
             p.requires_grad_(False)
         self._memory: MemoryBundle | None = None
+        self._prefill_len: int | None = None
         self._handles = []
         self._install()
 
@@ -125,6 +126,10 @@ class InjectedHost(nn.Module):
         def hook(module, args, output):
             if self._memory is None:
                 return output
+            if self._prefill_len is not None:
+                tdim = output[0].shape[1] if isinstance(output, tuple) else output.shape[1]
+                if tdim != self._prefill_len:
+                    return output
             mem = self._memory.per_layer.get(layer_idx)
             if mem is None:
                 return output
@@ -138,6 +143,17 @@ class InjectedHost(nn.Module):
 
     def set_memory(self, bundle: MemoryBundle | None):
         self._memory = bundle
+
+    def set_prefill_only(self, prompt_len: int | None):
+        """Inject the adapter only when the forward pass covers the prompt.
+
+        Diagnosis: injected at every decoding step, the adapter sees the
+        model's own (sometimes degenerate) prefix and amplifies it — exposure
+        bias with a feedback loop. Teacher-forced NLL improves while greedy
+        generation collapses to repeated digits. Restricting injection to the
+        prefill step removes the loop without changing the trained weights.
+        """
+        self._prefill_len = prompt_len
 
     def trainable_parameters(self):
         return [p for p in self.adapters.parameters() if p.requires_grad]

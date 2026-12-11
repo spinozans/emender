@@ -165,6 +165,8 @@ def evaluate(host, tok, items: list[dict], cfg: A3Config, *, arm: str,
         else:
             host.set_memory(None)
         enc = tok(prompt, return_tensors="pt", add_special_tokens=False).to(cfg.device)
+        if arm == "a3" and getattr(host, "_prefill_len", None) is not None:
+            host.set_prefill_only(int(enc["input_ids"].shape[1]))
         with torch.no_grad():
             out = host.model.generate(
                 **enc, max_new_tokens=max_new, do_sample=False,
@@ -173,6 +175,7 @@ def evaluate(host, tok, items: list[dict], cfg: A3Config, *, arm: str,
         gen = tok.decode(out[0, enc["input_ids"].shape[1]:],
                          skip_special_tokens=True)
         host.set_memory(None)
+        host.set_prefill_only(None)
         abstained = ABSTAIN.lower() in gen.lower()
         if item["is_control"]:
             ok = abstained
@@ -241,6 +244,7 @@ def main():
     ap.add_argument("--eval-arms", default="a3,prompt")
     ap.add_argument("--eval-mode", choices=("gen", "nll", "both"), default="gen")
     ap.add_argument("--content-only", action="store_true")
+    ap.add_argument("--prefill-only", action="store_true")
     ap.add_argument("--balance",
                     choices=("none", "class", "posonly"), default="class")
     args = ap.parse_args()
@@ -281,6 +285,8 @@ def main():
         model, tok = load_host(cfg)
 
     host = InjectedHost(model, cfg)
+    if args.prefill_only:
+        print("[a3] prefill-only injection enabled", flush=True)
     params = host.trainable_parameters()
     n_ad = sum(p.numel() for p in params)
     print(f"[a3] adapter params trainable={n_ad:,} layers={cfg.target_layers}",
