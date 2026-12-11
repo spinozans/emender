@@ -188,6 +188,8 @@ def main():
                     choices=("none", "class", "posonly"), default="class")
     args = ap.parse_args()
 
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     data = json.loads(Path(args.data).read_text())
     train, dev, test = build_items(data)
     print(f"[a3] items train={len(train)} dev={len(dev)} test={len(test)}",
@@ -301,8 +303,6 @@ def main():
         (out_path.parent / f"a3_nll_{out_path.stem}.json").write_text(
             json.dumps(summary_nll, indent=2))
         print("NLL:", json.dumps(summary_nll, indent=2), flush=True)
-    out_path = Path(args.out)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("w") as fh:
         for r in rows:
             fh.write(json.dumps(r) + "\n")
