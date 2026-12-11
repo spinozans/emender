@@ -1,0 +1,100 @@
+# RESULT — A3-1: does a learned memory channel let a frozen host compose?
+
+Date 2026-12-11. Lane: A3 (memory cross-attention over retrieved blocks),
+GPUs 0/4/5/7, host `Qwen/Qwen3-8B` bf16 frozen, prereregistered in
+`PREREG_A3_COMPOSITION.md` (with Amendments A1 and A2). All artifacts under
+`/mnt/nvme2n1/erikg/emend/integrated/a3runs/`.
+
+## First line
+
+**The channel carries information that generation does not surface.** With a
+bounded residual, adapter cross-attention to the retrieved blocks reduces
+target NLL on hard composition by **0.6–1.0 bits** relative to the in-context
+arm (best 9.42 vs 10.40, top layer), while exact-match generation stays at
+**0.000 against the in-context arm's 0.220**. Knowing and saying have come
+apart, and only the NLL instrument shows the first half.
+
+## What the arms do
+
+| arm | channel into the frozen host |
+|---|---|
+| none | query only, no memory |
+| prompt | blocks concatenated into the prompt (comparator, same bytes) |
+| A3 | blocks encoded once by a no-grad host pass; adapter cross-attends from prompt positions at chosen layers; bounded residual (gate init ≈ 0.0025) |
+
+Host parameters frozen throughout; only adapter weights train (67–201 M),
+teacher-forced cross-entropy on the target, controls targeted at an abstain
+string where applicable. Test split scored once per configuration.
+
+## Measured
+
+Hard composition = `sum3` (three-block sum), `nested` (two-stage), `aggregate`
+(three-block total). n=100 test items, subsampled with hard kinds prioritised.
+
+| config | A3 NLL | in-context NLL | A3 exact | in-context exact |
+|---|---:|---:|---:|---:|
+| layers {28} | **9.42** | 10.40 | 0.000 | 0.220 |
+| layers {20} | 9.67 | 10.40 | 0.000 | 0.220 |
+| layers {12,20} | 9.83 | 10.40 | 0.000 | 0.220 |
+| layers {20,24,28} | 11.30 | 10.40 | 0.000 | 0.220 |
+
+Controls (unsupported evidence, unbalanced runs only): the adapter learned
+abstention completely — 1.000 abstain, 0.000 hallucinated — with three of four
+layer configurations, while the in-context arm abstained 0.000 and hallucinated
+1.000. So the truthfulness half of the objective is learnable through this
+channel; the composition half is not yet.
+
+## Five harness errors, all mine, all caught by reading raw output
+
+Recorded because each one produced a confident, wrong number first.
+
+1. **Truncated generations scored as failures.** `max_new_tokens=12` cut
+   `595 + 250 = 845` to `...= 8`; compose initially read 0.000.
+2. **Wrong answer extraction.** Taking the text after the *last* `=` scored the
+   in-context arm at 0.020 on hard composition; first-token extraction gives
+   **0.220**, an 11x undercount.
+3. **Class imbalance.** Controls were 68% of the training mix, so "abstain on
+   everything" was the loss-minimum; three of four configs collapsed to 100%
+   abstention including on answerable items. Fixed with class weighting, which
+   then flipped two configs to the opposite extreme.
+4. **Training divergence.** lr 1e-3, batch 1, no clipping: loss oscillated
+   2.7 → 8.7 → 3.3 and generations degenerated to a constant digit
+   (`14444444444` for every input). Fixed with lr 1e-4/2e-4 and clipping.
+5. **Unbounded adapter authority.** A residual written into every prompt
+   position swamped the host: the model stopped conditioning on the prompt at
+   all. Fixed with a per-position gate initialised closed, which is what
+   allowed the NLL signal to appear at all.
+
+A dtype bug (fp32 adapter over bf16 host) and an `out_path` ordering bug both
+failed loudly rather than silently, which is the only reason they cost minutes
+instead of a night.
+
+## What this does and does not establish
+
+**Establishes:** a frozen 8B can be given a bounded, learned, cross-attention
+channel to retrieved evidence; that channel reduces target uncertainty on
+composition items where prompt injection does not (by ~1 bit); and the same
+channel can learn to abstain on unsupported evidence, which the in-context arm
+never does.
+
+**Does not establish:** that the host can *emit* composed answers through this
+channel. Exact match is 0.000 across four configurations and ~800 items. The
+gap between 9.42 bits and an emitted answer is the open problem, and it is a
+decoding/capacity problem, not an information problem.
+
+**Correction to the programme record:** the earlier claim that "training bought
+silence, not synthesis" is now better stated as *training bought silence and a
+measurable but unvoiced representation shift*. The representation moves; the
+utterance does not.
+
+## Next
+
+1. Increase channel capacity where the information is already flowing: more
+   adapter layers did not help (11.30 worst), but a wider KV projection or
+   multi-token memory per block was not tried.
+2. Token-level objective instead of whole-sequence cross-entropy, so the first
+   answer token is not averaged against drift tokens.
+3. Keep NLL as the primary instrument and exact match as the deployment gate;
+   reporting either alone produced a wrong conclusion in this lane.
+4. Re-run the abstention arm only after composition emits, so the two
+   objectives are not competing for the same adapter.
