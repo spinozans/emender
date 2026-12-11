@@ -105,6 +105,51 @@ each was caught only by inspecting raw tokens or raw generations. The rule I
 will apply from here: no rate is quoted until the tokenisation and extraction
 path has been printed for at least one real example.
 
+## Amendment A4 (2026-12-11): emission experiments, and the boundary statement
+
+Four further configurations tested whether the emission failure was a tuning
+artefact. All on layer 28, 6 epochs, lr 3e-4, clipped, positive-only:
+
+| change | hard exact | first digit correct |
+|---|---:|---:|
+| content-only loss (answer tokens, not whitespace), 8 heads | 0.000 | 0.360 |
+| ... 16 heads | 0.000 | 0.070 |
+| ... 32 heads | 0.000 | — |
+| ... 16 heads, two layers {24,28} | 0.000 | — |
+| **prefill-only injection** (adapter off during decoding), 8 heads | **0.000** | 0.360 |
+| prefill-only, 16 heads | 0.000 | 0.070 |
+| *in-context comparator* | **0.220** | 0.330 |
+
+Three decoding regimes, five width/layer variants, 14 configurations total:
+**A3 emits zero correct hard-composition answers across ~1,400 items**, while
+the frozen host with the same blocks in the prompt emits 0.220.
+
+The prefill-only result refutes the exposure-bias explanation I proposed. With
+the adapter active only during the prefill pass, output is still degenerate
+(`400600440440`, and at 16 heads `五百62466444444` — Chinese characters from an
+English prompt). Because prefill hidden states are what the KV cache stores,
+the adapter is not nudging logits: it is **corrupting the host's internal state**,
+and the corruption persists into decoding.
+
+**Boundary statement of the lane.** A bounded, learned cross-attention channel
+to retrieved evidence reliably *informs* a frozen 8B — target NLL on hard
+composition drops 9.54 vs 10.40 bits — and reliably *cannot make it speak*: 0.000
+exact match under every regime tried, against 0.220 for prompt injection. The
+channel carries information; the host cannot convert it into a sequence.
+
+This is a stronger and more useful result than "it did not work". It says the
+interface problem is no longer retrieval, representation or gating — all three
+were solved well enough to move the loss — but the host's capacity to *express*
+injected information, which is a different object of study.
+
+**Consequence for the programme.** Two honest options, stated before either is
+taken: (a) accept this boundary and move the programme to the settings where the
+channel does work (prompt SHOW for reproduction, tool memory for possession) and
+report composition as open; or (b) unfreeze the host itself (LoRA on q/k/v)
+rather than adding a residual to a frozen one, accepting that the "frozen host"
+premise — the programme's central discipline — would be relaxed for this
+question.
+
 ## Next
 
 1. Increase channel capacity where the information is already flowing: more
