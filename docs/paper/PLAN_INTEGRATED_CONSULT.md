@@ -139,6 +139,22 @@ product question (no measured benefit at 5–7× cost on arms we ship) and the
 scientific question (does deliberation help when a host is in-band and memory
 is trustworthy) stay separate sentences.
 
+## Freeze rule (before any test-split measurement)
+
+- Template selected on the development host by in-index self-included bpb
+  (T1 vs T2); fresh gated harm is the tie-breaker. Selection is per host and
+  must be repeated on the target host.
+- Gate is the agreement rule (≥2 eligible positions, identical 32-byte
+  continuations after the exact MEM) unless the development host shows it
+  harmful; if changed, the change and reason are recorded before the test.
+- M1 PASS (test): self-included Δ ≥0.5 bpb with paired 95% CI excluding 0
+  AND exact sign test p<1e-6 AND fresh gated bit-identical to no-store.
+- M2 PASS (test): refresh beats the causal volume-matched control with paired
+  95% CI excluding 0 AND sign test p<0.05 (for n=28, at least 20/28 wins);
+  refresh-external is a diagnostic, not a pass criterion.
+- If the development host misses a bar, the test split is not run; the miss is
+  recorded and the next host is evaluated on development only.
+
 ## Anti-drift rules (binding)
 
 1. If the system under test lacks the emender mechanism, the result is not

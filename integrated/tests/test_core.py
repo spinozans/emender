@@ -100,7 +100,7 @@ def test_leading_dash_query_is_stripped_to_suffix():
 
 
 def test_seam_token_charged_once_and_prefix_tokens_free():
-    from integrated.score import target_bits
+    from integrated.score import target_bits, target_bits_spans
     resp = {"choices": [{"logprobs": {
         "text_offset": [0, 3, 9], "token_logprobs": [None, -1.0, -2.0],
         "tokens": ["The", " quick", " fox"]}}]}
@@ -114,6 +114,13 @@ def test_seam_token_charged_once_and_prefix_tokens_free():
     out2 = target_bits(resp2, prefix_chars=3, target_nchars=5, target_nbytes=5)
     assert out2["tokens"] == 1 and out2["aligned"] is False
     assert abs(out2["bits"] - 3.0 / 0.6931471805599453) < 1e-9
+    # Union of target spans charges a shared token once.
+    resp3 = {"choices": [{"logprobs": {
+        "text_offset": [0, 5, 10], "token_logprobs": [None, -1.0, -2.0],
+        "tokens": ["aaaaa", "bbbbb", "ccccc"]}}]}
+    out3 = target_bits_spans(resp3, [(5, 7), (10, 12)], target_nbytes=4)
+    assert out3["tokens"] == 2
+    assert abs(out3["bits"] - 3.0 / 0.6931471805599453) < 1e-9
 
 
 def test_serve_frame_parses_iiq_and_optional_positions():
