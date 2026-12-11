@@ -45,11 +45,13 @@ def _argv(parts) -> list[bytes]:
 
 
 class OneShotPositions:
-    def __init__(self, xsa: str, container: str, k: int = 8, timeout: float = 120.0):
+    def __init__(self, xsa: str, container: str, k: int = 8, timeout: float = 120.0,
+                 min_len: int | None = None):
         self.xsa = xsa
         self.container = container
         self.k = k
         self.timeout = timeout
+        self.min_len = min_len
         self.calls = 0
         self.seconds = 0.0
 
@@ -66,6 +68,8 @@ class OneShotPositions:
                          positions=(), truncated=False)
         import time
         cmd = _argv([self.xsa, "mem", self.container, query, "-k", k or self.k, "--jsonl"])
+        if self.min_len is not None:
+            cmd += _argv(["--min-len", self.min_len])
         t0 = time.monotonic()
         r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                            timeout=self.timeout)

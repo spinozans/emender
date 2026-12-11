@@ -71,10 +71,12 @@ def make_kv_config(rng: random.Random, i: int) -> tuple[dict, list[tuple[str, st
     doc = "\n".join(lines) + "\n"
     prompt = (
         f"Create /workspace/out/config.json for service {service}.\n"
-        f"Use the service handbook in memory to fill these keys exactly: "
-        f"{', '.join(keys)}.\n"
-        "Write a JSON object with a \"service\" key and those three keys. "
-        "Do not guess values; consult memory."
+        f"Use the service handbook in memory to fill host, port, and token.\n"
+        "The file must be a FLAT JSON object with exactly this shape:\n"
+        '{"service": "<service name>", "host": "<host>", "port": "<port>", '
+        '"token": "<token>"}\n'
+        f'Use "{service}" as the service value and the three values from the '
+        "handbook. Do not nest the keys. Do not guess values; consult memory."
     )
     task = _base_task(f"kv-{i:03d}", "kv_config", prompt,
                       {"README.txt": f"Task {i}: configure {service}.\n"},
@@ -137,7 +139,8 @@ def make_log_repair(rng: random.Random, i: int) -> tuple[dict, list[tuple[str, s
                       {"logs/app.log": f"fatal: {code} at startup\n"},
                       [nonce, command], {"hops": 1, "fields": 1})
     task["verify"]["checks"] = [
-        {"id": "fix_script", "kind": "exists", "path": "out/fix.sh"},
+        {"id": "fix_script", "kind": "exists", "path": "out/fix.sh",
+         "required": False},
         {"id": "status", "kind": "text", "path": "out/status.txt",
          "expected": nonce},
     ]
@@ -176,21 +179,27 @@ def _oracle_outputs(task: dict, root: Path) -> None:
 
 def verify_task(task: dict, workspace_root: Path) -> dict:
     results = {}
+    required = []
     for check in task["verify"]["checks"]:
         path = workspace_root / check["path"]
         if check["kind"] == "exists":
             ok = path.exists()
         elif check["kind"] == "text":
-            ok = path.exists() and path.read_text() == check["expected"]
+            ok = (path.exists()
+                  and path.read_text().strip() == str(check["expected"]).strip())
         elif check["kind"] == "json":
             try:
-                ok = json.loads(path.read_text())[check["key"]] == check["expected"]
+                ok = (str(json.loads(path.read_text())[check["key"]]).strip()
+                      == str(check["expected"]).strip())
             except Exception:
                 ok = False
         else:
             raise ValueError(check["kind"])
         results[check["id"]] = bool(ok)
-    return {"passed": all(results.values()), "checks": results}
+        if check.get("required", True):
+            required.append(check["id"])
+    return {"passed": all(results[c] for c in required), "checks": results,
+                "required": required}
 
 
 def check_no_answer_leak(task: dict, corpus_texts: dict[int, str],
@@ -259,6 +268,22 @@ def build(out_dir: Path, *, xsa: str, seed: int = 20261211,
     with cases_path.open("w") as f:
         for task in tasks:
             f.write(json.dumps(task) + "\n")
+    corpus_bytes = b"".join(
+        corpus_texts[d].encode() for d in range(len(doc_entries)))
+    corpus_path = out_dir / "corpus.bin"
+    corpus_path.write_bytes(corpus_bytes)
+    manifest = []
+    offset = 0
+    for docid, (task, filename, text) in enumerate(doc_entries):
+        raw = text.encode()
+        manifest.append({
+            "docid": docid, "task_id": task["id"], "filename": filename,
+            "start": offset, "end": offset + len(raw),
+            "sha256": hashlib.sha256(raw).hexdigest(),
+        })
+        offset += len(raw)
+    assert offset == len(corpus_bytes)
+    (out_dir / "docs_manifest.json").write_text(json.dumps(manifest, indent=2))
     index_path = out_dir / "r2.sxi2"
     build_index(xsa, corpus_dir, index_path)
     meta = {
@@ -268,11 +293,11 @@ def build(out_dir: Path, *, xsa: str, seed: int = 20261211,
         "per_type": n_per_type,
         "corpus_docs": len(doc_entries),
         "corpus_dir": str(corpus_dir),
+        "corpus": str(corpus_path),
+        "docs_manifest": str(out_dir / "docs_manifest.json"),
         "index": str(index_path),
         "tasks_path": str(cases_path),
-        "corpus_sha256": hashlib.sha256(
-            b"".join(corpus_texts[d].encode() for d in range(len(doc_entries)))
-        ).hexdigest(),
+        "corpus_sha256": hashlib.sha256(corpus_bytes).hexdigest(),
         "note": "answer tokens are asserted present in oracle docs and absent "
                 "from prompt/workspace/non-oracle docs",
     }

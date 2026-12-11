@@ -39,6 +39,28 @@ the frozen wins.
 - `constants.json` — parent-owned thresholds; DEV-selected on the 14B
   scaffold, NOT frozen for test.
 
+## Phase 0 build status (2026-12-11)
+
+- Substrate frozen and sha256-receipted: 10 GB container, source, fresh
+  corpus, document map.
+- `clusters.py`: match-local blocks grouped by (m15 docid, 32-byte continuation
+  signature), answer-free scalar features, JSON cache. Tests cover grouping,
+  truncation refusal, and cache round-trip.
+- `r0_fixture.py` + `r0_check.py`: 45-doc planted corpus, 10 cases (unique,
+  agree×3/4, disagree, mismatch, translation-guide, 2-hop), real XSA index
+  with m15 docstarts. **10/10 checks pass**, including all negative controls.
+- `microtasks.py` + `r2_runner.py`: 24 execution-verified micro-tasks
+  (kv_config, multihop_endpoint, log_repair) and a confined Docker action
+  harness with three arms (no_memory / oracle / retrieved). Reference docs are
+  outside the workspace; oracle and necessity controls are explicit; memory
+  blocks are clipped to document boundaries so the first hop cannot leak the
+  second. Smoke rollouts in progress; no action claim yet.
+- Qwen3-4B downloaded, serving on GPU 6, thinking on/off verified
+  (`enable_thinking` false → direct answer; true → reasoning block).
+- Failure caught during smoke: retrieval blocks crossed adjacent documents and
+  leaked the second hop; fixed by manifest-clamped blocks before any arm
+  comparison.
+
 ## Commands (repo root)
 
 ```bash
