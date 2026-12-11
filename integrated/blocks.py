@@ -39,17 +39,24 @@ class SourceMap:
 
 def extract_blocks(match: Match, source: SourceMap, *, before: int, after: int,
                    max_blocks: int, exclude_center: int | None = None,
-                   exclude_radius: int = 0) -> list[Block]:
+                   exclude_radius: int = 0,
+                   doc_of: dict[int, int] | None = None,
+                   exclude_doc: int | None = None) -> list[Block]:
     """Blocks around retrieved match positions, deduped, self-excluded.
 
-    ``exclude_center`` is the question's corpus cut (known without the answer).
-    Any match within ``exclude_radius`` of it is dropped: reading its block
-    would read the continuation the model is being asked to produce.
+    Two independent self-exclusion mechanisms (use both when available):
+    ``exclude_center``/``exclude_radius`` is the window fallback; ``doc_of``
+    maps a candidate position to its m15 document id and ``exclude_doc`` is
+    the question's document. Document exclusion is exact — a match in the
+    question's own document must never place the answer key in the prompt.
     """
     seen: set[tuple[int, int]] = set()
     out: list[Block] = []
     for pos in match.positions:
         if exclude_center is not None and abs(pos - exclude_center) <= exclude_radius:
+            continue
+        if doc_of is not None and exclude_doc is not None \
+                and doc_of.get(pos) == exclude_doc:
             continue
         start = max(0, pos - before)
         end = min(len(source), pos + after)

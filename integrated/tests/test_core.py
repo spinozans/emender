@@ -3,13 +3,15 @@ from __future__ import annotations
 
 import json
 import os
+import struct
 from pathlib import Path
 
 import pytest
 
 from integrated.blocks import SourceMap, extract_blocks
+from integrated.docs import DocMap
 from integrated.gate import decide, query_coverage
-from integrated.xsa_client import Match, OneShotPositions, QueryRejected
+from integrated.xsa_client import LongestMatchServe, Match, OneShotPositions, QueryRejected
 
 CONST = json.loads(Path("integrated/constants.json").read_text())
 
@@ -50,6 +52,41 @@ def test_gate_is_answer_free():
 def test_nul_query_rejected():
     with pytest.raises(QueryRejected):
         OneShotPositions("xsa", "c").query(b"a\0b")
+
+
+def test_seam_token_charged_once_and_prefix_tokens_free():
+    from integrated.score import target_bits
+    resp = {"choices": [{"logprobs": {
+        "text_offset": [0, 3, 9], "token_logprobs": [None, -1.0, -2.0],
+        "tokens": ["The", " quick", " fox"]}}]}
+    out = target_bits(resp, prefix_chars=3, target_nchars=6, target_nbytes=6)
+    assert out["tokens"] == 1 and out["aligned"] is True
+    assert abs(out["bits"] - 1.0 / 0.6931471805599453) < 1e-9
+    # A token starting before the boundary and ending after it is charged once.
+    resp2 = {"choices": [{"logprobs": {
+        "text_offset": [0, 4], "token_logprobs": [None, -3.0],
+        "tokens": ["The ", "quick"]}}]}
+    out2 = target_bits(resp2, prefix_chars=3, target_nchars=5, target_nbytes=5)
+    assert out2["tokens"] == 1 and out2["aligned"] is False
+    assert abs(out2["bits"] - 3.0 / 0.6931471805599453) < 1e-9
+
+
+def test_serve_frame_parses_iiq_and_optional_positions():
+    head = struct.pack("<IIQ", 64, 0, 2)
+    m = LongestMatchServe.parse_payload(64, head, want_positions=False)
+    assert (m.mem_len, m.qoff, m.occurrences, m.positions) == (64, 0, 2, ())
+    payload = head + struct.pack("<I", 2) + struct.pack("<2Q", 100, 200)
+    m = LongestMatchServe.parse_payload(64, payload, want_positions=True)
+    assert m.positions == (100, 200)
+    with pytest.raises(RuntimeError):
+        LongestMatchServe.parse_payload(64, head + b"\x00\x00", want_positions=True)
+
+
+@pytest.mark.skipif(not Path(CONST["container"]).exists(), reason="10 GB container absent")
+def test_docstarts_probe_maps_position_to_document():
+    loc = DocMap(CONST["xsa"], CONST["container"]).probe([1_000_000])[0]
+    assert loc.docid >= 0
+    assert loc.start + loc.depth == 1_000_000
 
 
 @pytest.mark.skipif(not Path(CONST["container"]).exists(), reason="10 GB container absent")

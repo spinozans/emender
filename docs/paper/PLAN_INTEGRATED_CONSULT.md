@@ -39,24 +39,68 @@ frozen wins as one system.
 
 ## Evaluation (the reproduction gates)
 
-Fixture: cut points at **indexed** positions in pf-10gb, continuation read from
-source; **the query's own position and document excluded from retrieval** (a
-self-match leaks the true continuation — this is a unit test, not an
-assumption). Possession strata fixed answer-free from the query alone:
-present / partial / absent. Split documents train/dev/test with sha256
-receipts; test never touched until M1/M2.
+**Three conditions, never mixed.** An earlier draft conflated compression
+(in-index) with QA (held-out documents); they have different self-match rules.
 
-- M1 (representation + retrieval): frozen host, no refresh. PASS if present
-  stratum bpb improves ≥0.5 with paired 95% CI excluding 0 AND per-document
-  sign test p<1e-6, while absent/mismatch harm is within noise; shuffle
-  control matched exposure; no-store arm bit-identical wherever the gate is
-  silent. (Reproduces +0.7083 with retrieval-found matches, not oracles.)
-- M2 (loop): add refresh. PASS if loop beats single-consult at equal budget on
-  present with CI + sign test, and the volume-matched one-shot control does
-  not reproduce it. (Reproduces −0.37 and its mechanism claim.)
-- Latency: end-to-end tokens/s and per-consult ms measured uncontended (no
-  other reader on the storage), beside the M-number. Real-time remains a hard
-  requirement.
+**A. in_index — the compression setting.** Cuts from pf-10gb, the indexed
+corpus; the query's own position is a legitimate match and the match-local
+block around it is the mechanism that produced +0.7083 bpb. Arms:
+no-store baseline; match-local **self-included** block (the mechanism);
+match-local **self-excluded** block (positions whose blocks intersect the
+scored continuation removed — the external-redundancy diagnostic; if no block
+survives, output must be bit-identical to no-store). M1 PASS: self-included
+beats no-store by ≥0.5 bpb with paired 95% CI excluding 0 AND per-document
+sign test p<1e-6, A/A bit-identical. The self-excluded effect is reported
+beside it: it quantifies how much of the gain is in-index rather than external
+redundancy. (ar-slice-1gb is NOT a fresh control: its first 1 GB is
+byte-identical to pf-10gb's prefix.)
+
+**B. fresh — the deployment/gate setting.** Cuts from
+freshcorpus/corpus/fresh.bin (collected post-cutoff; external by
+construction). No self position exists. Report gate-open rate by MEM band
+(exact-64 / 32–63 / <32), bpb vs the no-store arm with paired CI and sign
+test, and bit-identity wherever the gate is closed. PASS: no CI-excluded harm
+on fresh. The measured reason this gate needs tuning: in a 40-sample probe,
+28/40 fresh queries shared a ≥32-byte exact suffix with the corpus and 2/40
+matched all 64 bytes — a length-32 gate would leak constantly.
+
+**C. QA / terminal — later phase.** Document-disjoint by m15 exact document
+id (the `docstarts probe` mechanism), answer-free coverage, no self position.
+The coverage rule applies here and to all task-shaped evaluation; it does not
+apply to the compression condition, where the index contains the corpus.
+
+**M2 (loop, in condition A):** add refresh; PASS if the loop beats
+single-consult at equal budget with CI + sign test and the volume-matched
+one-shot control does not reproduce it (the −0.37 and its mechanism claim).
+
+- Latency: end-to-end tokens/s and per-consult ms measured uncontended. Current
+  measured state on c10g-k6: positions one-shot 60 ms (steady); new
+  `mem --serve --positions` has a good median (~9 ms at jobs=4) but a long
+  LF-walk tail (mean 34 ms; jobs=1 mean 114–374 ms). sxgc has the numbers and
+  was asked about bounded-LF/located fallbacks. Real-time remains a hard
+  requirement; both paths are reported, neither is hidden.
+
+## Implementation status (2026-12-11)
+
+- `integrated/` package: xsa_client (one-shot positions, batched query,
+  persistent longest-match serve with corrected `<IIQ` frame and optional
+  positions), docstarts probe (m15 exact doc ids), match-local blocks with
+  doc/window exclusion, answer-free gate, fixture builder, tests pass.
+- Fixture: dev build complete — 30 in-index cuts (pf-10gb) + 30 fresh cuts
+  (freshcorpus, external), one cut per document, container and both sources
+  sha256-receipted. Fresh-side n is document-limited; 30/30 sign-test wins
+  still clear p<1e-6. Test split untouched.
+- Dev scoring on the 14B scaffold runs now (teacher-forced bpb, ftread seam
+  rule). Early 2-cut sanity: in-index self-included bpb 0.69→0.23 and
+  0.78→0.27; self-excluded identical to no-store; fresh gate closed and
+  bit-identical. Not a result — harness validation only.
+- Qwen4 serving is BLOCKED on infrastructure, not on the model: the official
+  vLLM nightly needs CUDA 13 (`libcudart.so.13`) while this box's driver is
+  570 / CUDA 12.8, and the SGLang day-0 recipe lists only SM90/SM100/SM12x
+  hosts (not RTX 6000 Ada / SM89). Options being weighed: driver/node upgrade,
+  SGLang day-0 image, or GGUF for generation plus a separate teacher-forcing
+  path. The 14B server (GPU 7) is scaffolding for pipeline validation only;
+  no result will be reported on it as a Qwen4 result.
 
 ## Then — and only then — the thinking test as stated
 
@@ -85,9 +129,12 @@ is trustworthy) stay separate sentences.
 
 ## Assets
 
+- xsa: `/home/erikg/.cargo/bin/xsa-257f23ac6d7d` (`mem --serve --positions`
+  for positions; one-shot `mem --jsonl` as the steady 60 ms path; `docstarts
+  probe` for m15 exact doc ids)
 - container: `/mnt/nvme2n1/erikg/sal-stride/stride10g/c10g-k6.sxi2` (7.3 GB)
-- source: `/mnt/nvme2n1/erikg/pf-10gb.txt` (9.4 GB)
-- xsa: `/home/erikg/sxgc/xsa/target/release/xsa` (`mem` subcommand; `--serve` for longest-match, one-shot `--jsonl` for positions)
-- host: `Qwen/Qwen4-35B-A3B-FP8` at `/mnt/nvme2n1/erikg/hf` (59 GB, TP=2 on GPUs 4,5, vLLM 0.35, port 8121)
-- code: `integrated/` (xsa_client, blocks, gate, constants, tests) — 5 tests pass incl. self-offset position recovery in the 10 GB index
-- old host kept for A/B: Qwen3-14B vLLM server pid 3225814 on GPU 7
+- source: `/mnt/nvme2n1/erikg/pf-10gb.txt` (10,000,000,000 B)
+- fresh source: `/mnt/nvme2n1/erikg/emend/freshcorpus/corpus/fresh.bin`
+- host weights: `Qwen/Qwen4-35B-A3B-FP8` at `/mnt/nvme2n1/erikg/hf` (59 GB)
+- code: `integrated/` (xsa_client, docs, blocks, gate, fixture, score,
+  evaluate, analyze, constants, tests)

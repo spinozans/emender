@@ -71,6 +71,10 @@ class OneShotPositions:
                 row = json.loads(line)
                 break
         if row is None:
+            # No MEM at all: xsa writes no JSON row, reports mems=0 on stderr.
+            if b"mems=0" in r.stderr:
+                return Match(query_len=len(query), mem_len=0, qoff=0,
+                             occurrences=0, positions=())
             raise RuntimeError(
                 f"no positions JSON in xsa output: {r.stdout[-200:]!r} {r.stderr[-200:]!r}")
         qoff = int(row.get("query_start", 0))
@@ -83,16 +87,76 @@ class OneShotPositions:
         )
 
 
+class BatchedQuery:
+    """Multi-pattern position preload in one process (fixture construction).
+
+    ``xsa query <container> <p1> <p2> ... --limit K --output jsonl`` returns
+    one ``{"pattern_id", "count", "offsets"}`` row per pattern after one
+    container load. Not a serving path — one process per batch.
+    """
+
+    def __init__(self, xsa: str, container: str, limit: int = 64,
+                 chunk: int = 2000, timeout: float = 900.0):
+        self.xsa = xsa
+        self.container = container
+        self.limit = limit
+        self.chunk = chunk
+        self.timeout = timeout
+        self.calls = 0
+        self.seconds = 0.0
+
+    def query(self, patterns) -> list[dict]:
+        import time
+        patterns = list(patterns)
+        out: list[dict] = [{"count": 0, "offsets": ()} for _ in patterns]
+        for base in range(0, len(patterns), self.chunk):
+            chunk = patterns[base:base + self.chunk]
+            for i, p in enumerate(chunk):
+                if b"\0" in p:
+                    raise QueryRejected(f"NUL in pattern {base + i}")
+            cmd = _argv([self.xsa, "query", self.container] + chunk +
+                        ["--limit", self.limit, "--output", "jsonl"])
+            t0 = time.monotonic()
+            r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               timeout=self.timeout)
+            self.calls += 1
+            self.seconds += time.monotonic() - t0
+            if r.returncode != 0:
+                raise RuntimeError(f"xsa query failed: {r.stderr[-300:]!r}")
+            seen = set()
+            for line in r.stdout.splitlines():
+                if not line.startswith(b'{"pattern_id"'):
+                    continue
+                row = json.loads(line)
+                j = base + int(row["pattern_id"])
+                out[j] = {"count": int(row["count"]),
+                          "offsets": tuple(int(p) for p in row.get("offsets", ()))}
+                seen.add(j)
+            if len(seen) != len(chunk):
+                missing = sorted(set(range(base, base + len(chunk))) - seen)
+                raise RuntimeError(f"xsa query missing pattern rows: {missing[:5]}")
+        return out
+
+
 class LongestMatchServe:
-    """Persistent serve client. One frame in, one longest-match answer out."""
+    """Persistent serve client. One frame in, one longest-match answer out.
+
+    Payload (after outer u32 length) is ``<u32 best_len><u32 query_start>
+    <u64 occurrences>`` (16 bytes). With the upcoming ``--positions`` mode,
+    ``<u32 n><n x u64 positions>`` follows the 16-byte header.
+    """
 
     def __init__(self, xsa: str, container: str, jobs: int = 4, min_len: int = 3,
-                 timeout: float = 300.0):
+                 timeout: float = 300.0, positions: bool = False, k: int = 8):
         self.timeout = timeout
+        self.want_positions = positions
         self._err = tempfile.TemporaryFile(prefix="xsa-mem-serve-", suffix=".log")
+        args = [xsa, "mem", container, "--serve", "-j", jobs,
+                "--min-len", min_len]
+        if positions:
+            args += ["--positions", "-k", k]
         self.proc = subprocess.Popen(
-            _argv([xsa, "mem", container, "--serve", "-j", jobs,
-                   "--min-len", min_len]),
+            _argv(args),
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._err,
             bufsize=0)
         self.buf = b""
@@ -104,9 +168,23 @@ class LongestMatchServe:
         self.proc.stdin.write(struct.pack("<I", len(query)) + query)
         self.proc.stdin.flush()
         payload = self._frame()
-        mem_len, qoff, cnt = struct.unpack("<III", payload[:12])
-        return Match(query_len=len(query), mem_len=mem_len, qoff=qoff,
-                     occurrences=cnt, positions=())
+        return self.parse_payload(len(query), payload, self.want_positions)
+
+    @staticmethod
+    def parse_payload(query_len: int, payload: bytes, want_positions: bool) -> Match:
+        if len(payload) < 16:
+            raise RuntimeError(f"short mem --serve payload: {len(payload)}")
+        mem_len, qoff, cnt = struct.unpack_from("<IIQ", payload, 0)
+        positions: tuple[int, ...] = ()
+        if want_positions:
+            if len(payload) < 20:
+                raise RuntimeError("positions frame missing count")
+            n = struct.unpack_from("<I", payload, 16)[0]
+            if len(payload) < 20 + 8 * n:
+                raise RuntimeError("positions frame truncated")
+            positions = struct.unpack_from(f"<{n}Q", payload, 20) if n else ()
+        return Match(query_len=query_len, mem_len=mem_len, qoff=qoff,
+                     occurrences=cnt, positions=tuple(positions))
 
     def _frame(self) -> bytes:
         import select
