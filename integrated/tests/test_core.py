@@ -64,8 +64,8 @@ def test_seam_token_charged_once_and_prefix_tokens_free():
     assert abs(out["bits"] - 1.0 / 0.6931471805599453) < 1e-9
     # A token starting before the boundary and ending after it is charged once.
     resp2 = {"choices": [{"logprobs": {
-        "text_offset": [0, 4], "token_logprobs": [None, -3.0],
-        "tokens": ["The ", "quick"]}}]}
+        "text_offset": [0, 2], "token_logprobs": [None, -3.0],
+        "tokens": ["Th", "e quick"]}}]}
     out2 = target_bits(resp2, prefix_chars=3, target_nchars=5, target_nbytes=5)
     assert out2["tokens"] == 1 and out2["aligned"] is False
     assert abs(out2["bits"] - 3.0 / 0.6931471805599453) < 1e-9
