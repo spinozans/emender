@@ -22,7 +22,7 @@ from pathlib import Path
 
 from .xsa_client import _argv
 
-TASK_TYPES = ("kv_config", "multihop_endpoint", "log_repair")
+TASK_TYPES = ("kv_config", "multihop_endpoint", "log_repair", "refchain")
 
 
 def token(rng: random.Random, n: int = 16) -> str:
@@ -150,6 +150,42 @@ def make_log_repair(rng: random.Random, i: int) -> tuple[dict, list[tuple[str, s
     return task, [("runbook.txt", doc)]
 
 
+def make_refchain(rng: random.Random, i: int) -> tuple[dict, list[tuple[str, str]]]:
+    """Three-hop reference chain: each document names the next one.
+
+    Continuation recurrence is measurably rare in real text, so multi-hop is
+    built on reference structure instead: a document names an identifier that
+    appears in another document. The agent must follow the names, and the
+    answer token exists only in the terminal document.
+    """
+    start = f"ref-{token(rng, 12)}"
+    mid = f"ref-{token(rng, 12)}"
+    leaf = f"ref-{token(rng, 12)}"
+    value = token(rng, 16)
+    doc_a = f"REFERENCE INDEX\n{start} -> {mid}\n"
+    doc_b = f"REFERENCE INDEX\n{mid} -> {leaf}\n"
+    doc_c = f"REFERENCE INDEX\n{leaf}\n  value = {value}\n"
+    prompt = (
+        f"Follow the reference chain that starts at {start}.\n"
+        "Each document names the next identifier to look up; the last one holds "
+        "the value.\n"
+        "Write the final value to /workspace/out/value.txt exactly, with no "
+        "other text.\n"
+        "Do not guess: query memory for each identifier in turn, then verify the "
+        "file before DONE."
+    )
+    task = _base_task(f"ref-{i:03d}", "refchain", prompt,
+                      {"README.txt": f"Follow the chain from {start}.\n"},
+                      [value], {"hops": 3, "fields": 1})
+    task["chain"] = [start, mid, leaf]
+    task["verify"]["checks"] = [
+        {"id": "value", "kind": "text", "path": "out/value.txt",
+         "expected": value},
+    ]
+    return task, [("a-index.txt", doc_a), ("b-index.txt", doc_b),
+                  ("c-value.txt", doc_c)]
+
+
 def write_workspace(task: dict, root: Path) -> None:
     for rel, content in task["workspace"].items():
         p = root / rel
@@ -233,7 +269,8 @@ def build(out_dir: Path, *, xsa: str, seed: int = 20261211,
     corpus_dir.mkdir()
     makers = {"kv_config": make_kv_config,
               "multihop_endpoint": make_multihop,
-              "log_repair": make_log_repair}
+              "log_repair": make_log_repair,
+              "refchain": make_refchain}
     tasks = []
     doc_entries = []
     for kind in TASK_TYPES:

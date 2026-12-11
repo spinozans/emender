@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from integrated.microtasks import (_oracle_outputs, build, check_no_answer_leak,
-                                   load_tasks, materialize_workspace,
-                                   verify_task)
+from integrated.microtasks import (TASK_TYPES, _oracle_outputs, build,
+                                   check_no_answer_leak, load_tasks,
+                                   materialize_workspace, verify_task)
 
 CONST = json.loads(Path("integrated/constants.json").read_text())
 
@@ -17,7 +17,8 @@ CONST = json.loads(Path("integrated/constants.json").read_text())
 def test_microtask_contract_and_verifier(tmp_path):
     out = tmp_path / "r2"
     meta = build(out, xsa=CONST["xsa"], seed=11, n_per_type=2)
-    assert meta["tasks"] == 6
+    assert meta["tasks"] == 2 * len(TASK_TYPES)
+    assert set(meta["types"]) == set(TASK_TYPES)
     tasks = load_tasks(out / "tasks.jsonl")
     corpus_files = sorted((out / "corpus").iterdir())
     corpus_texts = {i: p.read_text() for i, p in enumerate(corpus_files)}
