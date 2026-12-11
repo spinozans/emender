@@ -66,9 +66,15 @@ Receipts, raw server responses, and fixtures live under
 
 ## Host status
 
-- Qwen/Qwen4-35B-A3B-FP8 weights are local (59 GB). Official vLLM/SGLang
-  serving needs CUDA 13 / driver ≥580; this box is 570 / CUDA 12.8. Qwen4 is
-  the target host and is **not** the current result host.
+- Qwen/Qwen4-35B-A3B-FP8 weights are local (59 GB), but official vLLM/SGLang
+  serving needs CUDA 13 / driver ≥580; this box is 570 / CUDA 12.8. The
+  official-stack Qwen4 host remains blocked.
+- GGUF generation path tested and REJECTED for measurement:
+  llama.cpp b13171 loads Qwen4 Q4_K_M but assigns the GDN depthwise-conv op
+  to CPU (`direct depthwise conv is assigned to device CPU`). That is CPU
+  inference inside the model forward, which the project rule forbids. The
+  server was stopped; no GGUF numbers are used. A valid Qwen4 host needs the
+  official CUDA-13 stack (driver/node upgrade) or a full-GPU implementation.
 - Qwen/Qwen3-30B-A3B-FP8 is the A3B-class development host (TP=1, GPU 4,
   port 8122). The BF16 TP=2 route was abandoned after a shared-memory
   broadcast deadlock; NCCL P2P is also disabled on this box

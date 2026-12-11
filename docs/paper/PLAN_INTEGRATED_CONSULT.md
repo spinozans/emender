@@ -129,13 +129,13 @@ control and the byte match is asserted per row.
   positions in only 6–11% of frames on c10g-k6 (offsets valid). sxgc asked for
   a direct-SA `query --serve` and a 1/32 (maybe 1/16) companion; v1 uses the
   steady 60 ms one-shot path and async refresh, never per token.
-- Qwen4 serving is BLOCKED on infrastructure, not on the model: the official
-  vLLM nightly needs CUDA 13 (`libcudart.so.13`) while this box's driver is
-  570 / CUDA 12.8, and the SGLang day-0 recipe lists only SM90/SM100/SM12x
-  hosts (not RTX 6000 Ada / SM89). Options being weighed: driver/node upgrade,
-  SGLang day-0 image, or GGUF for generation plus a separate teacher-forcing
-  path. The 14B server (GPU 7) is scaffolding for pipeline validation only;
-  no result will be reported on it as a Qwen4 result.
+- GGUF generation path tested and REJECTED for measurement:
+  llama.cpp b13171 loads Qwen4 Q4_K_M but assigns the GDN depthwise-conv op
+  to CPU (`direct depthwise conv is assigned to device CPU`). That is CPU
+  inference inside the model forward, which the project rule forbids. The
+  server was stopped; no GGUF numbers are used. A valid Qwen4 host needs the
+  official CUDA-13 stack (driver/node upgrade) or a full-GPU implementation. The 14B/30B servers are
+  scaffolding for pipeline validation only.
 
 ## Then — and only then — the thinking test as stated
 
