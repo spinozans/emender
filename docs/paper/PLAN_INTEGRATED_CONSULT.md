@@ -107,12 +107,15 @@ control and the byte match is asserted per row.
   no-store by +0.480 [+0.383, +0.573] (29/1); fresh refresh opened 5/29, all
   five harmful, and always-refresh lost −0.265 [−0.289, −0.235] (0/28
   non-tied). That killed the coverage gate at multi-point refresh.
-- Agreement gate now implemented (exact MEM + ≥2 eligible positions with
-  identical 32-byte continuations). M1 rerun: fresh gated open 0/29,
-  bit-identical no-store; M2 agreement rerun in progress. An earlier M2 volume
-  arm that moved future-boundary blocks to the front was caught as leakage and
-  discarded before any measurement; current volume is causal (first-boundary
-  query only, block count/bytes matched, repeated first block if needed).
+- Agreement gate final on the 14B scaffold (NOT a result): fresh gated arms
+  all close — 0/29 opens, refresh/volume/single bit-identical to no-store,
+  closed identity 29/29; always-refresh remains catastrophic (−0.2645
+  [−0.289, −0.235], 0/28 non-tied). In-index refresh vs no-store +0.480
+  [+0.383, +0.573] (29/1); vs single +0.053 [+0.018, +0.086] (21/9,
+  p=0.043); vs causal volume-matched +0.045 [+0.009, +0.080] (19/9,
+  sign p=0.087 — CI excludes 0 but the sign test does not, so the
+  positioning claim is not yet made). External-only arms closed identity
+  29/29; no external redundancy win.
 - Positions mode measured: unbounded LF walks are the tail (p50 527 ms on
   64-byte MEMs); `--positions-lf-budget 24` caps p50 to ~14 ms but returns
   positions in only 6–11% of frames on c10g-k6 (offsets valid). sxgc asked for
