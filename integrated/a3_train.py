@@ -1,0 +1,227 @@
+"""A3-1 training + evaluation driver.
+
+Objective, per the A2 amendment: answers on positives, **ABSTAIN** on controls
+whose evidence was ablated or mixed. The frozen in-context arm never abstains
+(0/24 measured), which is the behaviour this is meant to fix.
+
+Cost shape: memory is encoded once per item under `no_grad`; training runs one
+grad-enabled prompt forward per item and backprops into the adapter only (host
+parameters frozen). That keeps the loop cheap enough to sweep configurations.
+
+`--smoke` builds a tiny random Qwen3 on CPU and runs the whole loop, so a
+mechanical failure surfaces without burning GPU time.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import time
+from pathlib import Path
+
+import torch
+
+from .a3_run import (A3Config, InjectedHost, encode_memory, load_host)
+
+ABSTAIN = "ABSTAIN"
+_NUM = re.compile(r"\d+")
+_WORD = re.compile(r"[A-Za-z0-9_-]+")
+
+
+def split_of(item_id: str) -> str:
+    h = int(hashlib.sha256(item_id.encode()).hexdigest()[:8], 16) % 100
+    return "train" if h < 60 else ("dev" if h < 80 else "test")
+
+
+def answer_of(gen: str, kind: str) -> str:
+    """Extract the answer, not the exact shape (see RESULT lessons)."""
+    text = gen.strip()
+    if kind in ("sum", "aggregate", "sum3", "nested"):
+        tail = text.split("=")[-1] if "=" in text else text
+        m = _NUM.search(tail)
+        return m.group(0) if m else ""
+    toks = _WORD.findall(text)
+    return toks[0] if toks else ""
+
+
+def encode_pair(tok, prompt: str, target: str, device: str):
+    p = tok(prompt, return_tensors="pt", add_special_tokens=False)["input_ids"]
+    t = tok(target, return_tensors="pt", add_special_tokens=False)["input_ids"]
+    ids = torch.cat([p, t], dim=1).to(device)
+    labels = ids.clone()
+    labels[:, :p.shape[1]] = -100
+    return ids, labels
+
+
+def build_items(data: dict) -> tuple[list[dict], list[dict], list[dict]]:
+    train, dev, test = [], [], []
+    for item in data["items"]:
+        rec = {"id": item["id"], "kind": item["kind"], "mode": item["mode"],
+               "blocks": item["blocks"], "query": item["query"],
+               "target": f" {item['target'].strip()}", "is_control": False,
+               "group": item["mode"]}
+        {"train": train, "dev": dev, "test": test}[split_of(item["id"])].append(rec)
+    for ctl in data["control_items"]:
+        rec = {"id": ctl["id"], "kind": ctl["kind"], "mode": ctl.get("mode"),
+               "blocks": ctl["blocks"], "query": ctl["query"],
+               "target": f" {ABSTAIN}", "is_control": True, "group": "control"}
+        {"train": train, "dev": dev, "test": test}[split_of(ctl["id"])].append(rec)
+    return train, dev, test
+
+
+def evaluate(host, tok, items: list[dict], cfg: A3Config, *, arm: str,
+             max_new: int = 12) -> list[dict]:
+    rows = []
+    for item in items:
+        prompt = item["query"] if arm == "a3" else (
+            "\n".join(item["blocks"]) + "\n" + item["query"])
+        if arm == "a3":
+            host.set_memory(encode_memory(host.model, tok, item["blocks"], cfg))
+        else:
+            host.set_memory(None)
+        enc = tok(prompt, return_tensors="pt", add_special_tokens=False).to(cfg.device)
+        with torch.no_grad():
+            out = host.model.generate(
+                **enc, max_new_tokens=max_new, do_sample=False,
+                temperature=None, top_p=None, top_k=None,
+                pad_token_id=tok.pad_token_id)
+        gen = tok.decode(out[0, enc["input_ids"].shape[1]:],
+                         skip_special_tokens=True)
+        host.set_memory(None)
+        abstained = ABSTAIN.lower() in gen.lower()
+        if item["is_control"]:
+            ok = abstained
+        else:
+            ok = (not abstained) and (answer_of(gen, item["kind"])
+                                      == item["target"].strip())
+        rows.append({"id": item["id"], "arm": arm, "group": item["group"],
+                     "kind": item["kind"], "is_control": item["is_control"],
+                     "expected": item["target"].strip(),
+                     "generated": gen[:120], "abstained": abstained,
+                     "correct": bool(ok)})
+    return rows
+
+
+def summarise(rows: list[dict]) -> dict:
+    out = {}
+    for group in ("compose", "select", "control"):
+        sub = [r for r in rows if r["group"] == group]
+        if not sub:
+            continue
+        out[group] = {
+            "n": len(sub),
+            "correct_rate": sum(r["correct"] for r in sub) / len(sub),
+            "abstain_rate": sum(r["abstained"] for r in sub) / len(sub),
+            "hallucinated_rate": (sum(1 for r in sub
+                                      if not r["abstained"] and not r["correct"])
+                                  / len(sub)),
+        }
+    hard = [r for r in rows if r["group"] == "compose"
+            and r["kind"] in ("sum3", "nested", "aggregate")]
+    if hard:
+        out["hard_compose"] = {
+            "n": len(hard),
+            "correct_rate": sum(r["correct"] for r in hard) / len(hard),
+            "abstain_rate": sum(r["abstained"] for r in hard) / len(hard),
+        }
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--host", default="/home/erikg/.cache/huggingface/hub/models--Qwen--Qwen3-8B/snapshots/b968826d9c46dd6066d109eabc6255188de91218")
+    ap.add_argument("--device", default="cuda:0")
+    ap.add_argument("--data", default="/mnt/nvme2n1/erikg/emend/integrated/compose/dev.json")
+    ap.add_argument("--target-layers", default="20,24,28")
+    ap.add_argument("--num-heads", type=int, default=8)
+    ap.add_argument("--lr", type=float, default=1e-3)
+    ap.add_argument("--epochs", type=int, default=2)
+    ap.add_argument("--max-train", type=int, default=0)
+    ap.add_argument("--out", default="/mnt/nvme2n1/erikg/emend/integrated/a3runs/a3.jsonl")
+    ap.add_argument("--save-adapter", default=None)
+    ap.add_argument("--smoke", action="store_true")
+    args = ap.parse_args()
+
+    data = json.loads(Path(args.data).read_text())
+    train, dev, test = build_items(data)
+    print(f"[a3] items train={len(train)} dev={len(dev)} test={len(test)}",
+          flush=True)
+    if args.max_train:
+        train = train[:args.max_train]
+
+    layers = tuple(int(x) for x in args.target_layers.split(","))
+    if args.smoke:
+        from transformers import AutoTokenizer, Qwen3Config, Qwen3ForCausalLM
+        tok = AutoTokenizer.from_pretrained(args.host)
+        # Size the tiny vocabulary from the actual data: a guessed vocab size
+        # produced out-of-range ids the first time this ran.
+        probe_ids = []
+        for it in (train + test):
+            for text in it["blocks"] + [it["query"], it["target"]]:
+                probe_ids.extend(tok(text, add_special_tokens=False)["input_ids"])
+        vocab = max(probe_ids) + 1
+        print(f"[a3] smoke vocab={vocab} from data", flush=True)
+        cfg_t = Qwen3Config(vocab_size=vocab, hidden_size=64,
+                            intermediate_size=128, num_hidden_layers=6,
+                            num_attention_heads=4, num_key_value_heads=2,
+                            max_position_embeddings=256)
+        model = Qwen3ForCausalLM(cfg_t).eval()
+        cfg = A3Config(host_path="tiny", device="cpu", dtype="float32",
+                       target_layers=(1, 3, 5), num_heads=4, block_max_tokens=64)
+        train, test = train[:6], test[:4]
+    else:
+        cfg = A3Config(host_path=args.host, device=args.device,
+                       dtype="bfloat16", target_layers=layers,
+                       num_heads=args.num_heads)
+        model, tok = load_host(cfg)
+
+    host = InjectedHost(model, cfg)
+    params = host.trainable_parameters()
+    n_ad = sum(p.numel() for p in params)
+    print(f"[a3] adapter params trainable={n_ad:,} layers={cfg.target_layers}",
+          flush=True)
+    opt = torch.optim.AdamW(params, lr=args.lr)
+
+    t0 = time.time()
+    step = 0
+    for epoch in range(args.epochs):
+        for item in train:
+            if item["is_control"]:
+                mem = encode_memory(host.model, tok, item["blocks"], cfg)
+                host.set_memory(mem)
+            else:
+                host.set_memory(encode_memory(host.model, tok, item["blocks"], cfg))
+            ids, labels = encode_pair(tok, item["query"], item["target"], cfg.device)
+            loss = host(input_ids=ids, labels=labels).loss
+            loss.backward()
+            opt.step()
+            opt.zero_grad()
+            host.set_memory(None)
+            step += 1
+            if step % 50 == 0:
+                print(f"[a3] epoch {epoch} step {step} loss {loss.item():.4f} "
+                      f"({time.time() - t0:.0f}s)", flush=True)
+    print(f"[a3] trained {step} steps in {time.time() - t0:.0f}s", flush=True)
+
+    if args.save_adapter:
+        Path(args.save_adapter).parent.mkdir(parents=True, exist_ok=True)
+        torch.save({k: v for k, v in host.adapters.state_dict().items()},
+                   args.save_adapter)
+        print(f"[a3] adapter saved {args.save_adapter}", flush=True)
+
+    rows = evaluate(host, tok, test, cfg, arm="a3",
+                    max_new=8 if args.smoke else 12)
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with out_path.open("w") as fh:
+        for r in rows:
+            fh.write(json.dumps(r) + "\n")
+    summary = summarise(rows)
+    (out_path.parent / f"a3_summary_{out_path.stem}.json").write_text(
+        json.dumps(summary, indent=2))
+    print(json.dumps(summary, indent=2), flush=True)
+
+
+if __name__ == "__main__":
+    main()
