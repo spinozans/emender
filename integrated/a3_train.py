@@ -75,6 +75,29 @@ def build_items(data: dict) -> tuple[list[dict], list[dict], list[dict]]:
     return train, dev, test
 
 
+def evaluate_nll(host, tok, items: list[dict], cfg: A3Config, *, arm: str) -> list[dict]:
+    """Teacher-forced bits on the target. Separates "no information" from
+    "cannot emit": a channel can lower NLL while still generating badly."""
+    out_rows = []
+    for item in items:
+        prompt = item["query"] if arm == "a3" else (
+            "\n".join(item["blocks"]) + "\n" + item["query"])
+        if arm == "a3":
+            host.set_memory(encode_memory(host.model, tok, item["blocks"], cfg))
+        else:
+            host.set_memory(None)
+        ids, labels = encode_pair(tok, prompt, item["target"], cfg.device)
+        with torch.no_grad():
+            loss = host(input_ids=ids, labels=labels).loss
+        host.set_memory(None)
+        n = int((labels != -100).sum().item())
+        out_rows.append({"id": item["id"], "arm": arm, "group": item["group"],
+                         "kind": item["kind"], "is_control": item["is_control"],
+                         "bits": float(loss) * n / 0.6931471805599453,
+                         "tokens": n})
+    return out_rows
+
+
 def evaluate(host, tok, items: list[dict], cfg: A3Config, *, arm: str,
              max_new: int = 12) -> list[dict]:
     rows = []
@@ -160,6 +183,7 @@ def main():
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--max-test", type=int, default=0)
     ap.add_argument("--eval-arms", default="a3,prompt")
+    ap.add_argument("--eval-mode", choices=("gen", "nll", "both"), default="gen")
     ap.add_argument("--balance",
                     choices=("none", "class", "posonly"), default="class")
     args = ap.parse_args()
@@ -260,9 +284,23 @@ def main():
         rest = [i for i in test if i not in hard]
         eval_items = (hard + rest)[:args.max_test] if hard else test[:args.max_test]
     rows = []
+    nll_rows = []
     for arm in [a.strip() for a in args.eval_arms.split(",") if a.strip()]:
-        rows.extend(evaluate(host, tok, eval_items, cfg, arm=arm,
-                             max_new=8 if args.smoke else 12))
+        if args.eval_mode in ("nll", "both"):
+            nll_rows.extend(evaluate_nll(host, tok, eval_items, cfg, arm=arm))
+        if args.eval_mode in ("gen", "both"):
+            rows.extend(evaluate(host, tok, eval_items, cfg, arm=arm,
+                                 max_new=8 if args.smoke else 12))
+    if nll_rows:
+        agg = {}
+        for r in nll_rows:
+            key = f"{r['arm']}/{r['group']}"
+            agg.setdefault(key, []).append(r["bits"])
+        summary_nll = {k: {"n": len(v), "mean_bits": sum(v) / len(v)}
+                       for k, v in agg.items()}
+        (out_path.parent / f"a3_nll_{out_path.stem}.json").write_text(
+            json.dumps(summary_nll, indent=2))
+        print("NLL:", json.dumps(summary_nll, indent=2), flush=True)
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("w") as fh:

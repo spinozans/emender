@@ -43,8 +43,15 @@ class MemoryCrossAttention(nn.Module):
         self.q = nn.Linear(hidden_size, hidden_size, bias=False)
         self.kv = nn.Linear(self.kv_size, 2 * hidden_size, bias=False)
         self.out = nn.Linear(hidden_size, hidden_size, bias=False)
+        # Per-position gate, initialised closed (sigmoid(-6) ~ 0.0025). Without
+        # it a large adapter can erase the prompt entirely: the first four A3
+        # configurations emitted one constant digit for every input, which is
+        # interference, not a composition result.
+        self.gate = nn.Linear(hidden_size, 1)
         self.dropout = dropout
         nn.init.zeros_(self.out.weight)
+        nn.init.zeros_(self.gate.weight)
+        nn.init.constant_(self.gate.bias, -6.0)
 
     def forward(self, hidden: torch.Tensor, memory: torch.Tensor,
                 memory_mask: torch.Tensor | None = None) -> torch.Tensor:
@@ -73,7 +80,8 @@ class MemoryCrossAttention(nn.Module):
             q, key, value, attn_mask=attn_mask,
             dropout_p=self.dropout if self.training else 0.0)
         ctx = ctx.transpose(1, 2).reshape(b, t, h)
-        return (hidden + self.out(ctx)).to(out_dtype)
+        g = torch.sigmoid(self.gate(self.ln(hidden)))
+        return (hidden + g * self.out(ctx)).to(out_dtype)
 
 
 @dataclass
