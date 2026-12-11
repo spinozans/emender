@@ -103,9 +103,14 @@ def make_multihop(rng: random.Random, i: int) -> tuple[dict, list[tuple[str, str
         f"Resolve alias {alias} using the alias registry and service endpoints "
         "in memory.\n"
         "1. Write the resolved service name to /workspace/out/service.txt.\n"
-        "2. Write /workspace/out/endpoint.json with keys \"service\", \"port\", "
-        "\"token\".\n"
-        "Do not guess values; consult memory and follow both hops."
+        "2. Write /workspace/out/endpoint.json as a FLAT JSON object with "
+        "exactly this shape:\n"
+        '{"service": "<service name>", "port": "<port>", "token": "<token>"}\n'
+        "All three keys must be top-level strings; do not nest them.\n"
+        "Do not guess values; consult memory and follow both hops. Before DONE, "
+        "cat both output files to verify their contents. After reading the "
+        "alias registry, you must run a second memory_search for the resolved "
+        "service name before writing endpoint.json."
     )
     task = _base_task(f"hop-{i:03d}", "multihop_endpoint", prompt,
                       {"README.txt": f"Resolve {alias} for task {i}.\n"},
@@ -131,16 +136,14 @@ def make_log_repair(rng: random.Random, i: int) -> tuple[dict, list[tuple[str, s
     doc = f"RUNBOOK\n{code}: {command}\n"
     prompt = (
         f"The application failed with error {code}. Use the runbook in memory "
-        "to find the exact remediation command.\n"
-        "Write that command to /workspace/out/fix.sh and execute it. "
-        "The command must create /workspace/out/status.txt."
+        "to find the exact remediation command, then run it so that "
+        "/workspace/out/status.txt exists with the required content. "
+        "Do not guess the command or the value; consult memory."
     )
     task = _base_task(f"log-{i:03d}", "log_repair", prompt,
                       {"logs/app.log": f"fatal: {code} at startup\n"},
                       [nonce, command], {"hops": 1, "fields": 1})
     task["verify"]["checks"] = [
-        {"id": "fix_script", "kind": "exists", "path": "out/fix.sh",
-         "required": False},
         {"id": "status", "kind": "text", "path": "out/status.txt",
          "expected": nonce},
     ]
@@ -277,7 +280,8 @@ def build(out_dir: Path, *, xsa: str, seed: int = 20261211,
     for docid, (task, filename, text) in enumerate(doc_entries):
         raw = text.encode()
         manifest.append({
-            "docid": docid, "task_id": task["id"], "filename": filename,
+            "docid": docid, "task_id": task["id"],
+            "filename": f"{task['id']}_{filename}",
             "start": offset, "end": offset + len(raw),
             "sha256": hashlib.sha256(raw).hexdigest(),
         })

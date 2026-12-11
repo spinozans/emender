@@ -13,6 +13,7 @@ import shlex
 from pathlib import Path
 
 from .clusters import ClusterCache, MatchClusterer
+from .memory_tool import query_variants
 
 
 def extract_queries(command: str) -> list[str]:
@@ -54,27 +55,28 @@ def cache_traces(r2_dir: Path, runs_dir: Path, specs: list[tuple[str, str]],
                 for step in result.get("steps", []):
                     command = step.get("command") or ""
                     for query in extract_queries(command):
-                        key = cache.key(query.encode("utf-8", errors="replace"),
-                                        params)
-                        record = cache.get_or_build(
-                            query.encode("utf-8", errors="replace"), params,
-                            lambda q=query: clusterer.record(q.encode(
-                                "utf-8", errors="replace")))
-                        rows.append({
-                            "run_id": run_id, "arm": arm,
-                            "task_id": result["task_id"],
-                            "step": step["step"],
-                            "query": query,
-                            "cache_key": key,
-                            "task_passed": result.get("verification",
-                                                       {}).get("passed"),
-                            "subgoals": result.get("verification", {}).get(
-                                "checks", {}),
-                            "cluster_summary": {
-                                k: v for k, v in record["summary"].items()
-                                if k != "clusters"
-                            },
-                        })
+                        for variant in query_variants(query):
+                            vb = variant.encode("utf-8", errors="replace")
+                            key = cache.key(vb, params)
+                            record = cache.get_or_build(
+                                vb, params,
+                                lambda vb=vb: clusterer.record(vb))
+                            rows.append({
+                                "run_id": run_id, "arm": arm,
+                                "task_id": result["task_id"],
+                                "step": step["step"],
+                                "query": query,
+                                "variant": variant,
+                                "cache_key": key,
+                                "task_passed": result.get("verification",
+                                                           {}).get("passed"),
+                                "subgoals": result.get("verification", {}).get(
+                                    "checks", {}),
+                                "cluster_summary": {
+                                    k: v for k, v in record["summary"].items()
+                                    if k != "clusters"
+                                },
+                            })
     finally:
         clusterer.close()
     out_path.parent.mkdir(parents=True, exist_ok=True)

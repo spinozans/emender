@@ -54,8 +54,9 @@ the frozen wins.
   harness with three arms (no_memory / oracle / retrieved). Reference docs are
   outside the workspace; oracle and necessity controls are explicit; memory
   blocks are clipped to document boundaries so the first hop cannot leak the
-  second. Initial smoke after harness fixes: **oracle 6/6, retrieved 5/6,
-  no-memory 0/6**; full 24-task dev run in progress. No action claim yet.
+  second. Initial smoke after harness fixes: **oracle 6/6, retrieved 6/6,
+  no-memory 0/6**; full 24-task dev rerun with the query compiler in progress.
+  No action claim yet.
 - `clusters.py` (match clustering/cache), `memory_tool.py` (document-bounded
   retrieval tool), and paired R2 analysis are in the test suite.
 - Qwen3-4B downloaded, serving on GPU 6, thinking on/off verified
@@ -63,8 +64,10 @@ the frozen wins.
 - Harness bugs caught before any claim: retrieval blocks crossed adjacent
   documents (fixed by manifest clamping); `no_memory` was accidentally routed
   to retrieval (fixed by explicit arm mapping); `/workspace/out` did not exist
-  (fixed); verifier required text normalization and optional informational
-  checks; bare model commands are parsed with a fenced-block fallback.
+  (fixed); verifier normalization and optional checks; bare commands needed a
+  parser fallback; query construction with natural-language suffixes missed
+  the endpoint document (fixed by the identifier/suffix query compiler);
+  finished multi-line shell scripts before DONE are now executed.
 
 ## Commands (repo root)
 

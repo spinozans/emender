@@ -34,6 +34,13 @@ memory and prints excerpts; use it whenever the task refers to information
 that is not in the workspace. You may issue multiple queries across turns.
 After each command you receive its stdout/stderr and exit code.
 Do not guess random values; if memory does not contain them, say so and stop.
+After a memory result gives you a new identifier (service, alias, error code,
+etc.), issue another memory_search for that exact identifier if more fields
+are needed. Never invent values or repeat memory output as if it were a new
+result. In shell commands use absolute paths under /workspace (never
+./workspace). Before DONE, verify the required files with ls and cat.
+Do not write a value unless it appears verbatim in a memory_search result or
+a workspace file; if a needed value is missing, query again.
 When the required files are written and checked, reply exactly: DONE."""
 
 
@@ -138,7 +145,8 @@ def run_task(task: dict, arm: str, *, base_url: str, model: str,
     oracle_dir = run_dir / "oracle"
     oracle_dir.mkdir(exist_ok=True)
     corpus_files = sorted((r2_dir / "corpus").iterdir())
-    corpus_texts = {i: p.read_text() for i, p in enumerate(corpus_files)}
+    corpus_texts = {i: p.read_bytes().decode("utf-8", errors="replace")
+                    for i, p in enumerate(corpus_files)}
     oracle_text = "\n\n".join(corpus_texts[d] for d in task["oracle_docids"])
     (oracle_dir / "oracle.txt").write_text(oracle_text)
     bin_dir = run_root / "bin"
@@ -226,7 +234,7 @@ def run_suite(r2_dir: Path, out_root: Path, arm: str, *, base_url: str,
                            thinking=thinking, r2_dir=r2_dir, run_root=run_root,
                            max_steps=max_steps, max_tokens=max_tokens)
         except Exception as e:
-            res = {"task_id": task["id"], "arm": arm, "error": repr(e),
+            res = {"task_id": task["id"], "arm": arm, "error": repr(e)[:2000],
                    "verification": {"passed": False, "checks": {}}}
             (run_root / arm / task["id"]).mkdir(parents=True, exist_ok=True)
             (run_root / arm / task["id"] / "result.json").write_text(

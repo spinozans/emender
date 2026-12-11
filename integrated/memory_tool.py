@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 from pathlib import Path
 
@@ -86,15 +87,16 @@ def render_hits(xsa: str, container: str, source_path: str, query: str,
             if p in seen_positions:
                 continue
             seen_positions.add(p)
-            hits.append((p, docids.get(p), variant, match.mem_len))
+            score = (match.mem_len + 1) / math.log2(2 + match.occurrences)
+            hits.append((score, p, docids.get(p), variant, match.mem_len))
     if not hits:
         source.close()
         return f"[memory] no exact match (variants={variants})"
-    hits.sort(key=lambda h: (h[1] if h[1] is not None else -1, h[0]))
+    hits.sort(key=lambda h: (-h[0], h[2] if h[2] is not None else -1, h[1]))
     seen_blocks = set()
     parts = []
     total = 0
-    for p, docid, variant, mem_len in hits:
+    for score, p, docid, variant, mem_len in hits:
         start = max(0, p - before)
         end = min(len(source), p + after)
         if doc_manifest is not None and docid is not None:
