@@ -42,9 +42,17 @@ def test_matched_controls_are_present_and_non_derivable():
     # Every control is a twin of a positive, with the same target.
     pos = {i["id"]: i for i in data["items"]}
     for c in data["control_items"]:
-        assert c["of"] in pos
-        assert c["target"] == pos[c["of"]]["target"]
-        assert sorted(c["blocks"]) != sorted(pos[c["of"]]["blocks"])
+        parent = pos[c["of"]]
+        assert c["target"] == parent["target"]
+        if c["class"] == "control_shuffled":
+            # A permutation: same multiset, different order. Asserting a
+            # different multiset here would be wrong by construction.
+            assert sorted(c["blocks"]) == sorted(parent["blocks"])
+            assert c["blocks"] != parent["blocks"]
+            assert len(c["blocks"]) > 1
+        else:
+            # Necessity ablation: contents actually change.
+            assert sorted(c["blocks"]) != sorted(parent["blocks"])
 
 
 def test_deterministic_by_seed():
