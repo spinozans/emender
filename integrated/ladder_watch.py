@@ -46,7 +46,13 @@ def wait_for_product(path: Path, *, stable_s: int, timeout_s: int,
     start = time.time()
     last = None
     stable_since = None
+    ticks = 0
     while time.time() - start < timeout_s:
+        ticks += 1
+        if ticks % 10 == 0:
+            log(f"heartbeat: waiting for {path.name} "
+                f"(loadavg={loadavg():.2f}, builds={builds_running()}, "
+                f"{int(time.time() - start)}s)")
         if path.exists():
             size = path.stat().st_size
             if size != last:
