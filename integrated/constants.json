@@ -1,5 +1,5 @@
 {
-  "status": "DEV_SELECTED_ON_14B_SCAFFOLD_NOT_FROZEN",
+  "status": "TEST_LOCKED_30B_DEV_MISS",
   "xsa": "/home/erikg/.cargo/bin/xsa-30380a30bc29",
   "positions_lf_budget": 64,
   "container": "/mnt/nvme2n1/erikg/sal-stride/stride10g/c10g-k6.sxi2",
@@ -29,7 +29,8 @@
   "agree_bytes": 32,
   "gate_rationale": "Agreement gate: open only when at least 2 eligible positions have byte-identical 32-byte continuations after the exact MEM (full 64-byte suffix). Coverage-only at mem_len 32 opened fresh cuts too often; exact-64 still opened 5/29 fresh refresh gates with all 5 harmful, and always-SHOW cost -0.265 bpb. Agreement is the measured 99%-precision rule from generic/continu; coverage is retained as a diagnostic, not the deciding predicate.",
   "show_template": "T1_block_first",
-  "template_rationale": "DEV on 14B scaffold: T1 self-included bpb 0.216 vs T2 0.269; T1 30/30 vs T2 29/1; fresh gated T1 +0.0005 vs T2 -0.0049. Re-select on the target host before any test measurement.",
+  "template_rationale": "DEV on Qwen3-30B-A3B-FP8: T1 self-included bpb 0.222 vs T2 0.277; T1 30/30 vs T2 29/1; fresh always-show harm T1 -0.0157 vs T2 -0.1172, and both agreement gates close fresh 0/29. T1 selected on dev; re-select on target host.",
+  "test_status": "NOT RUN. Freeze rule: M1 mean +0.4621 < 0.5; M2 volume-matched CI [-0.0013, +0.0730] includes 0 (19/9, sign p=0.087). Target host must clear both bars on dev before the test split is generated.",
   "fixture_root": "/mnt/nvme2n1/erikg/emend/integrated/fixtures",
   "notes": "Parent-owned. Thresholds are selected on DEV only, then frozen here before any test-stratum measurement. Every gate predicate is answer-free."
 }

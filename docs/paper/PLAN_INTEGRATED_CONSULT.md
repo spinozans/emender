@@ -116,6 +116,14 @@ control and the byte match is asserted per row.
   sign p=0.087 — CI excludes 0 but the sign test does not, so the
   positioning claim is not yet made). External-only arms closed identity
   29/29; no external redundancy win.
+- Development host Qwen3-30B-A3B-FP8 (dev only, test NOT run): T1 selected
+  (self-included 0.222 vs T2 0.277; T1 30/30, T2 29/1; fresh always-show
+  harm T1 −0.0157 vs T2 −0.1172, agreement gate closes fresh 0/29 on both).
+  M1 self-included Δ +0.4621 [+0.393, +0.535] (30/30) — below the 0.5 bar.
+  M2 refresh vs no-store +0.462 [+0.366, +0.556] (29/1); vs single +0.043
+  [+0.009, +0.076] (21/9, p=0.043); vs causal volume-matched +0.037
+  [−0.001, +0.073] (19/9, p=0.087) — bar missed. Per the freeze rule, the
+  test split stays untouched; the next host is evaluated on dev only.
 - Positions mode measured: unbounded LF walks are the tail (p50 527 ms on
   64-byte MEMs); `--positions-lf-budget 24` caps p50 to ~14 ms but returns
   positions in only 6–11% of frames on c10g-k6 (offsets valid). sxgc asked for
