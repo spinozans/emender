@@ -87,6 +87,24 @@ silence, not synthesis" is now better stated as *training bought silence and a
 measurable but unvoiced representation shift*. The representation moves; the
 utterance does not.
 
+## Amendment A3 (2026-12-11, after publication of the first draft of this file)
+
+A sixth instrument bug, and a withdrawn number. The "first answer token" probe
+reported 0.009 bits for A3 against 1.725 for in-context — near-certainty, which
+is impossible alongside exact match 0.000. Cause: targets are written as
+`" 845"`, so token 0 is the leading space (id 220) and the probe was measuring
+certainty about emitting whitespace. **The 0.009 figure is withdrawn.** The
+probe now scores the first *content* token (verified: index 1, decoding `'8'`),
+and needs one re-run to report anything. The whole-target NLL result
+(9.54 vs 10.40) and exact match (0.000 vs 0.220) are unaffected — they never
+depended on that probe.
+
+Standing lesson across this lane, now six for six: every confident number that
+looked too good or too bad came from the instrument, not the mechanism, and
+each was caught only by inspecting raw tokens or raw generations. The rule I
+will apply from here: no rate is quoted until the tokenisation and extraction
+path has been printed for at least one real example.
+
 ## Next
 
 1. Increase channel capacity where the information is already flowing: more
