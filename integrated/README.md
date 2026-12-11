@@ -54,23 +54,29 @@ the frozen wins.
   harness with three arms (no_memory / oracle / retrieved). Reference docs are
   outside the workspace; oracle and necessity controls are explicit; memory
   blocks are clipped to document boundaries so the first hop cannot leak the
-  second. Smoke rollouts in progress; no action claim yet.
+  second. Initial smoke after harness fixes: **oracle 6/6, retrieved 5/6,
+  no-memory 0/6**; full 24-task dev run in progress. No action claim yet.
+- `clusters.py` (match clustering/cache), `memory_tool.py` (document-bounded
+  retrieval tool), and paired R2 analysis are in the test suite.
 - Qwen3-4B downloaded, serving on GPU 6, thinking on/off verified
   (`enable_thinking` false → direct answer; true → reasoning block).
-- Failure caught during smoke: retrieval blocks crossed adjacent documents and
-  leaked the second hop; fixed by manifest-clamped blocks before any arm
-  comparison.
+- Harness bugs caught before any claim: retrieval blocks crossed adjacent
+  documents (fixed by manifest clamping); `no_memory` was accidentally routed
+  to retrieval (fixed by explicit arm mapping); `/workspace/out` did not exist
+  (fixed); verifier required text normalization and optional informational
+  checks; bare model commands are parsed with a fenced-block fallback.
 
 ## Commands (repo root)
 
 ```bash
 python -m pytest integrated/tests -q
-python -m integrated.fixture --split dev --n-per-corpus 30
-python -m integrated.evaluate --split dev --base-url http://127.0.0.1:8122 \
-    --model qwen3-30b-a3b --template T1_block_first
-python -m integrated.evaluate_m2 --split dev --base-url http://127.0.0.1:8122 \
-    --model qwen3-30b-a3b
-python -m integrated.analyze /mnt/nvme2n1/erikg/emend/integrated/runs/dev-T1_block_first.jsonl
+python -m integrated.r0_fixture && python -m integrated.r0_check
+python -m integrated.microtasks --clean
+python -m integrated.r2_runner --arm no_memory --n-per-type 8 --run-id dev4b-no
+python -m integrated.r2_runner --arm oracle     --n-per-type 8 --run-id dev4b-oracle
+python -m integrated.r2_runner --arm retrieved --n-per-type 8 --run-id dev4b-retr
+python -m integrated.analyze_r2 --run dev4b-no:no_memory \
+    --run dev4b-oracle:oracle --run dev4b-retr:retrieved
 ```
 
 Receipts, raw server responses, and fixtures live under

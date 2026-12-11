@@ -10,6 +10,8 @@ def test_parse_action_forms():
     assert parse_action("```bash\necho hi\n```") == "echo hi"
     assert parse_action("text\n```sh\nls -la\n```") == "ls -la"
     assert parse_action("memory_search alias-foo") == "memory_search alias-foo"
+    assert parse_action("echo one\ncat <<'EOF' > /tmp/x\nhi\nEOF\nDONE") == \
+        "echo one\ncat <<'EOF' > /tmp/x\nhi\nEOF"
     assert parse_action("DONE") == ""
     assert parse_action("no code here") is None
 

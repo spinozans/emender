@@ -464,6 +464,19 @@ Language coverage is a claim to measure, not a property to assume.
 - Go/no-go: a gate with zero CI-excluded fresh harm and a writer that beats
   the analytic prior on dev, at measured latency.
 
+### Phase 0 status (2026-12-11)
+
+Built and tested: match clustering and cache, planted R0/R1 corpus (10/10
+mechanism checks), R2 executable micro-tasks with oracle/necessity controls,
+and the confined Docker action runner. Full 24-task dev run on Qwen3-4B
+(thinking off): oracle 24/24, no-memory 0/24, retrieved 17/24. Every
+kv_config and log_repair task was solved; **multihop_endpoint was 1/8**. The
+multihop trace showed the exact query-construction failure this program is
+about: natural-language query suffixes select the wrong exact span, while
+identifier kernels reach both the alias and endpoint documents. A query
+compiler with identifier/suffix kernels is in smoke test. No test split has
+been touched and no action claim is made.
+
 ### Phase 2 — memory-necessary executable tasks
 
 - Build the R2 task generator with oracle and necessity controls.

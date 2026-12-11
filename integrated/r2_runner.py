@@ -41,14 +41,18 @@ def parse_action(text: str):
     blocks = re.findall(r"```(?:bash|sh|shell)?\s*\n(.*?)```", text, re.S)
     if blocks:
         return blocks[0].strip()
-    if "DONE" in text:
-        return ""
     m = re.search(
         r"(?m)^\s*((?:memory_search|mkdir|ls|cat|echo|printf|python3?|grep|"
-        r"find|cd|cp|mv|touch|sed|awk|jq|head|tail|wc|bash|sh)\b[^\n]*)",
+        r"find|cd|cp|mv|touch|sed|awk|jq|head|tail|wc|bash|sh)\b)",
         text)
     if m:
-        return m.group(1).strip()
+        script = text[m.start():]
+        if "DONE" in script:
+            script = script[:script.index("DONE")]
+        script = script.strip()
+        return script or ""
+    if "DONE" in text:
+        return ""
     return None
 
 
