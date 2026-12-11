@@ -28,7 +28,7 @@ import time
 from pathlib import Path
 
 from .blocks import SourceMap, extract_blocks
-from .gate import decide
+from .gate import decide_agreement
 from .xsa_client import Match, OneShotPositions
 
 SEP = "\n\n---\n\n"
@@ -117,22 +117,29 @@ def run(c: dict, split: str, base_url: str, model: str, limit: int | None,
         query = query_source.slice(boundary - c["query_suffix_bytes"], boundary)
         m = positions.query(query)
         use_gate = mode in ("external", "gated")
-        blocks = extract_blocks(
-            m, index_source,
-            before=c["block_before"], after=c["block_after"],
-            max_blocks=max_blocks,
-            exclude_center=boundary if (label == "in_index" and use_gate) else None,
-            exclude_radius=(c["horizon_bytes"] + c["block_before"]
-                            + c["block_after"]) if (label == "in_index" and use_gate)
-            else 0,
-        )
         if use_gate:
-            filtered = Match(m.query_len, m.mem_len, m.qoff,
-                             len(blocks), tuple(b.pos for b in blocks))
-            ok, why = decide(filtered, query, blocks, c)
-            if not ok:
+            if label == "in_index":
+                radius = (c["horizon_bytes"] + c["block_before"]
+                          + c["block_after"])
+                elig_pos = tuple(p for p in m.positions
+                                 if abs(p - boundary) > radius)
+            else:
+                elig_pos = m.positions
+            eligible = Match(m.query_len, m.mem_len, m.qoff,
+                             m.occurrences, elig_pos)
+            ok, why = decide_agreement(eligible, index_source, c)
+            if ok:
+                blocks = extract_blocks(
+                    eligible, index_source,
+                    before=c["block_before"], after=c["block_after"],
+                    max_blocks=max_blocks)
+            else:
                 blocks = []
         else:
+            blocks = extract_blocks(
+                m, index_source,
+                before=c["block_before"], after=c["block_after"],
+                max_blocks=max_blocks)
             why = {"reason": "open" if blocks else "no_positions"}
         entry = {
             "boundary": boundary, "mem_len": m.mem_len,

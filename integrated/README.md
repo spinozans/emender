@@ -22,13 +22,19 @@ the frozen wins.
   / `--positions-lf-budget`.
 - `docs.py` — `docstarts probe` client: exact m15 position→document map.
 - `blocks.py` — source mmap, match-local ±750 B blocks, doc/window exclusion.
-- `gate.py` — answer-free gate (MEM length, occurrence floor, query coverage).
+- `gate.py` — answer-free gate: exact MEM length + independent-position
+  continuation agreement (32 bytes, ≥2 places, all identical). The older
+  coverage predicate is retained as a diagnostic.
 - `fixture.py` — deterministic cut construction; query-side evidence only.
 - `score.py` — teacher-forced bpb through vLLM `echo`/`prompt_logprobs`,
   ftread seam rule, plus target-span scoring for refresh.
 - `evaluate.py` — M1 arms (no-store, self-included, self-excluded, fresh
   gated/always-show).
-- `evaluate_m2.py` — M2 arms (single / volume / refresh / external).
+- `evaluate_m2.py` — M2 arms (single / volume / refresh / external). Volume is
+  **causal**: same block count/bytes as refresh, but every block comes from the
+  first-boundary query only; repeats the first block if the first query has
+  fewer positions. An earlier volume arm moved future-boundary blocks to the
+  front and leaked target information — it was killed before measurement.
 - `analyze.py` — paired bootstrap CIs and exact sign tests.
 - `constants.json` — parent-owned thresholds; DEV-selected on the 14B
   scaffold, NOT frozen for test.

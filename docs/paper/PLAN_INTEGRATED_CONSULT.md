@@ -96,18 +96,23 @@ control and the byte match is asserted per row.
   (freshcorpus, external), one cut per document, container and both sources
   sha256-receipted. Fresh-side n is document-limited; 30/30 sign-test wins
   still clear p<1e-6. Test split untouched.
-- Dev scaffold complete on the 14B host (NOT a result): in-index
-  self-included bpb 0.682→0.216 (Δ +0.466 [+0.395, +0.544], 30/30,
-  p=1.9e-9); self-excluded Δ +0.0095 [0.0, +0.028] (2/30 non-zero, n.s.) —
-  the honest external-redundancy number; fresh gate (min_len 64) open 1/29,
-  closed-prompt identity 28/28; T1 block-first beats T2 context-first
-  (0.216 vs 0.269; T1 30/30 vs T2 29/1) and is the dev candidate, to be
-  re-selected on the target host. The 0.466 mean is below the pre-registered
-  0.5 bar on this scaffold host, so M1 is not claimed.
-- M2 control leakage was caught before measurement: an early volume arm moved
-  blocks selected from future prefixes to the front. The replacement is
-  causal (first-boundary query only, block count/bytes matched, repeated first
-  block if needed), and the full dev rerun is in progress.
+- Dev scaffold on the 14B host (NOT a result): in-index self-included bpb
+  0.682→0.216 (Δ +0.466 [+0.395, +0.544], 30/30, p=1.9e-9); self-excluded
+  external-redundancy effect ≈0 after agreement gating; fresh coverage-gate
+  opened 9/29 and T1 beat T2 (0.216 vs 0.269), so T1 is the scaffold
+  candidate only. The 0.466 mean is below the pre-registered 0.5 bar, so M1
+  is not claimed.
+- M2 archive (coverage gate, before the agreement fix): in-index refresh beat
+  causal volume-matched by +0.045 [+0.009, +0.080] (19/9, sign p=0.087) and
+  no-store by +0.480 [+0.383, +0.573] (29/1); fresh refresh opened 5/29, all
+  five harmful, and always-refresh lost −0.265 [−0.289, −0.235] (0/28
+  non-tied). That killed the coverage gate at multi-point refresh.
+- Agreement gate now implemented (exact MEM + ≥2 eligible positions with
+  identical 32-byte continuations). M1 rerun: fresh gated open 0/29,
+  bit-identical no-store; M2 agreement rerun in progress. An earlier M2 volume
+  arm that moved future-boundary blocks to the front was caught as leakage and
+  discarded before any measurement; current volume is causal (first-boundary
+  query only, block count/bytes matched, repeated first block if needed).
 - Positions mode measured: unbounded LF walks are the tail (p50 527 ms on
   64-byte MEMs); `--positions-lf-budget 24` caps p50 to ~14 ms but returns
   positions in only 6–11% of frames on c10g-k6 (offsets valid). sxgc asked for

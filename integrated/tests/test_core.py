@@ -10,7 +10,7 @@ import pytest
 
 from integrated.blocks import SourceMap, extract_blocks
 from integrated.docs import DocMap
-from integrated.gate import decide, query_coverage
+from integrated.gate import decide, decide_agreement, query_coverage
 from integrated.xsa_client import (BatchedQuery, LongestMatchServe, Match,
                                   OneShotPositions, QueryRejected)
 
@@ -53,6 +53,36 @@ def test_gate_is_answer_free():
 def test_nul_query_rejected():
     with pytest.raises(QueryRejected):
         OneShotPositions("xsa", "c").query(b"a\0b")
+
+
+def test_agreement_gate_requires_two_matching_continuations(tmp_path):
+    from integrated.gate import decide_agreement
+    good = bytearray(b"q" * 400)
+    good[100:104] = b"abcd"
+    good[104:136] = b"Z" * 32
+    good[200:204] = b"abcd"
+    good[204:236] = b"Z" * 32
+    p = tmp_path / "good.bin"
+    p.write_bytes(bytes(good))
+    sm = SourceMap(str(p))
+    m = Match(query_len=4, mem_len=4, qoff=0, occurrences=2, positions=(100, 200))
+    ok, why = decide_agreement(m, sm, {"gate_min_mem_len": 4, "agree_min_occ": 2,
+                                      "agree_bytes": 32})
+    assert ok and why["rule"] == "agreement"
+    sm.close()
+    bad = bytearray(good)
+    bad[204:236] = b"Y" * 32
+    p2 = tmp_path / "bad.bin"
+    p2.write_bytes(bytes(bad))
+    sm = SourceMap(str(p2))
+    ok, why = decide_agreement(m, sm, {"gate_min_mem_len": 4, "agree_min_occ": 2,
+                                      "agree_bytes": 32})
+    assert not ok and why["reason"] == "continuations_disagree"
+    sm.close()
+    one = Match(query_len=4, mem_len=4, qoff=0, occurrences=1, positions=(100,))
+    ok, why = decide_agreement(one, sm, {"gate_min_mem_len": 4, "agree_min_occ": 2,
+                                        "agree_bytes": 32})
+    assert not ok and why["reason"] == "below_agreement_floor"
 
 
 def test_leading_dash_query_is_stripped_to_suffix():

@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 
 from .blocks import SourceMap, extract_blocks
-from .gate import decide
+from .gate import decide, decide_agreement
 from .xsa_client import Match
 
 TEMPLATES = {
@@ -96,9 +96,22 @@ def evaluate(c: dict, split: str, base_url: str, model: str, limit: int | None,
                     exclude_doc=None,
                 )
                 if arm == "self-excluded":
-                    filtered = Match(match.query_len, match.mem_len, match.qoff,
-                                     len(use_blocks), tuple(b.pos for b in use_blocks))
-                    ok, why = decide(filtered, query, use_blocks, c)
+                    radius = c["horizon_bytes"] + c["block_before"] + c["block_after"]
+                    elig_pos = tuple(
+                        p for p in match.positions
+                        if abs(p - rec["cut"]) > radius)
+                    eligible = Match(match.query_len, match.mem_len, match.qoff,
+                                     match.occurrences, elig_pos)
+                    ok, why = decide_agreement(eligible, index_source, c)
+                    if ok:
+                        use_blocks = extract_blocks(
+                            eligible, index_source,
+                            before=c["block_before"], after=c["block_after"],
+                            max_blocks=c["max_blocks"])
+                    else:
+                        use_blocks = []
+                elif arm == "gated":
+                    ok, why = decide_agreement(match, index_source, c)
                 else:
                     ok, why = decide(match, query, use_blocks, c)
                 gate_info[arm] = why
