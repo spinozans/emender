@@ -90,10 +90,19 @@ one-shot control does not reproduce it (the −0.37 and its mechanism claim).
   (freshcorpus, external), one cut per document, container and both sources
   sha256-receipted. Fresh-side n is document-limited; 30/30 sign-test wins
   still clear p<1e-6. Test split untouched.
-- Dev scoring on the 14B scaffold runs now (teacher-forced bpb, ftread seam
-  rule). Early 2-cut sanity: in-index self-included bpb 0.69→0.23 and
-  0.78→0.27; self-excluded identical to no-store; fresh gate closed and
-  bit-identical. Not a result — harness validation only.
+- Dev scaffold complete on the 14B host (NOT a result): in-index
+  self-included bpb 0.682→0.216 (Δ +0.466 [+0.395, +0.544], 30/30,
+  p=1.9e-9); self-excluded Δ +0.0095 [0.0, +0.028] (2/30 non-zero, n.s.) —
+  the honest external-redundancy number; fresh gate (min_len 64) open 1/29,
+  closed-prompt identity 28/28; T1 block-first beats T2 context-first
+  (0.216 vs 0.269; T1 30/30 vs T2 29/1) and is the dev candidate, to be
+  re-selected on the target host. The 0.466 mean is below the pre-registered
+  0.5 bar on this scaffold host, so M1 is not claimed.
+- Positions mode measured: unbounded LF walks are the tail (p50 527 ms on
+  64-byte MEMs); `--positions-lf-budget 24` caps p50 to ~14 ms but returns
+  positions in only 6–11% of frames on c10g-k6 (offsets valid). sxgc asked for
+  a direct-SA `query --serve` and a 1/32 (maybe 1/16) companion; v1 uses the
+  steady 60 ms one-shot path and async refresh, never per token.
 - Qwen4 serving is BLOCKED on infrastructure, not on the model: the official
   vLLM nightly needs CUDA 13 (`libcudart.so.13`) while this box's driver is
   570 / CUDA 12.8, and the SGLang day-0 recipe lists only SM90/SM100/SM12x

@@ -1,6 +1,6 @@
 {
-  "status": "DEV_UNFROZEN",
-  "xsa": "/home/erikg/sxgc/xsa/target/release/xsa",
+  "status": "DEV_SELECTED_ON_14B_SCAFFOLD_NOT_FROZEN",
+  "xsa": "/home/erikg/.cargo/bin/xsa-c1b8973b8b8c",
   "container": "/mnt/nvme2n1/erikg/sal-stride/stride10g/c10g-k6.sxi2",
   "source": "/mnt/nvme2n1/erikg/pf-10gb.txt",
   "query_suffix_bytes": 64,
@@ -21,11 +21,12 @@
   "pseudo_doc_bytes": 65536,
   "exclude_radius": 65536,
   "refresh_tokens": 64,
-  "gate_min_mem_len": 32,
+  "gate_min_mem_len": 64,
   "gate_min_occ": 1,
   "gate_min_coverage": 0.5,
-  "show_template": "dev_selected",
-  "fixture_root": "/mnt/nvme2n1/erikg/emend/integrated/fixtures",
+  "gate_rationale": "DEV precision-first: full query-length (64-byte) exact agreement. At min_len 32, 28/40 fresh probe queries had external exact support and the gate opened 31% of fresh dev cuts; at 64 only 2/30 fresh dev cuts have external exact matches. Long exact agreement is the measured redundancy mechanism. Coverage theta stays 0.5 (dev only). Re-validate on target host.",
+  "show_template": "T1_block_first",
+  "template_rationale": "DEV on 14B scaffold: T1 self-included bpb 0.216 vs T2 0.269; T1 30/30 vs T2 29/1; fresh gated T1 +0.0005 vs T2 -0.0049. Re-select on the target host before any test measurement.",
   "fixture_root": "/mnt/nvme2n1/erikg/emend/integrated/fixtures",
   "notes": "Parent-owned. Thresholds are selected on DEV only, then frozen here before any test-stratum measurement. Every gate predicate is answer-free."
 }

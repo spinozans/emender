@@ -147,7 +147,8 @@ class LongestMatchServe:
     """
 
     def __init__(self, xsa: str, container: str, jobs: int = 4, min_len: int = 3,
-                 timeout: float = 300.0, positions: bool = False, k: int = 8):
+                 timeout: float = 300.0, positions: bool = False, k: int = 8,
+                 positions_lf_budget: int | None = None):
         self.timeout = timeout
         self.want_positions = positions
         self._err = tempfile.TemporaryFile(prefix="xsa-mem-serve-", suffix=".log")
@@ -155,6 +156,8 @@ class LongestMatchServe:
                 "--min-len", min_len]
         if positions:
             args += ["--positions", "-k", k]
+            if positions_lf_budget is not None:
+                args += ["--positions-lf-budget", positions_lf_budget]
         self.proc = subprocess.Popen(
             _argv(args),
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._err,
