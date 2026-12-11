@@ -48,6 +48,13 @@ class MemoryCrossAttention(nn.Module):
 
     def forward(self, hidden: torch.Tensor, memory: torch.Tensor,
                 memory_mask: torch.Tensor | None = None) -> torch.Tensor:
+        # Adapter parameters stay in fp32 even when the host runs bf16: bf16
+        # AdamW on trainable weights is unstable, while the host only ever
+        # needs the residual in its own dtype.
+        param_dtype = self.out.weight.dtype
+        out_dtype = hidden.dtype
+        hidden = hidden.to(param_dtype)
+        memory = memory.to(param_dtype)
         b, t, h = hidden.shape
         k = memory.shape[1]
         q = self.q(self.ln(hidden)).view(b, t, self.num_heads, self.head_dim)
@@ -66,7 +73,7 @@ class MemoryCrossAttention(nn.Module):
             q, key, value, attn_mask=attn_mask,
             dropout_p=self.dropout if self.training else 0.0)
         ctx = ctx.transpose(1, 2).reshape(b, t, h)
-        return hidden + self.out(ctx)
+        return (hidden + self.out(ctx)).to(out_dtype)
 
 
 @dataclass

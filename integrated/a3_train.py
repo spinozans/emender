@@ -105,6 +105,17 @@ def evaluate(host, tok, items: list[dict], cfg: A3Config, *, arm: str,
 
 def summarise(rows: list[dict]) -> dict:
     out = {}
+    arms = sorted({r["arm"] for r in rows})
+    for arm in arms:
+        sub = {k: v for k, v in _summarise_arm([r for r in rows
+                                                if r["arm"] == arm]).items()}
+        for group, val in sub.items():
+            out[f"{arm}/{group}"] = val
+    return out
+
+
+def _summarise_arm(rows: list[dict]) -> dict:
+    out = {}
     for group in ("compose", "select", "control"):
         sub = [r for r in rows if r["group"] == group]
         if not sub:
@@ -141,6 +152,8 @@ def main():
     ap.add_argument("--out", default="/mnt/nvme2n1/erikg/emend/integrated/a3runs/a3.jsonl")
     ap.add_argument("--save-adapter", default=None)
     ap.add_argument("--smoke", action="store_true")
+    ap.add_argument("--max-test", type=int, default=0)
+    ap.add_argument("--eval-arms", default="a3,prompt")
     args = ap.parse_args()
 
     data = json.loads(Path(args.data).read_text())
@@ -210,8 +223,15 @@ def main():
                    args.save_adapter)
         print(f"[a3] adapter saved {args.save_adapter}", flush=True)
 
-    rows = evaluate(host, tok, test, cfg, arm="a3",
-                    max_new=8 if args.smoke else 12)
+    eval_items = test
+    if args.max_test:
+        hard = [i for i in test if i["kind"] in ("sum3", "nested", "aggregate")]
+        rest = [i for i in test if i not in hard]
+        eval_items = (hard + rest)[:args.max_test] if hard else test[:args.max_test]
+    rows = []
+    for arm in [a.strip() for a in args.eval_arms.split(",") if a.strip()]:
+        rows.extend(evaluate(host, tok, eval_items, cfg, arm=arm,
+                             max_new=8 if args.smoke else 12))
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("w") as fh:
