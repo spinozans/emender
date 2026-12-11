@@ -165,6 +165,7 @@ def evaluate(host, tok, items: list[dict], cfg: A3Config, *, arm: str,
         else:
             host.set_memory(None)
         enc = tok(prompt, return_tensors="pt", add_special_tokens=False).to(cfg.device)
+        host.model.config.use_cache = True
         if arm == "a3" and getattr(host, "_prefill_len", None) is not None:
             host.set_prefill_only(int(enc["input_ids"].shape[1]))
         with torch.no_grad():
@@ -245,6 +246,12 @@ def main():
     ap.add_argument("--eval-mode", choices=("gen", "nll", "both"), default="gen")
     ap.add_argument("--content-only", action="store_true")
     ap.add_argument("--prefill-only", action="store_true")
+    ap.add_argument("--lora", action="store_true")
+    ap.add_argument("--lora-r", type=int, default=16)
+    ap.add_argument("--lora-alpha", type=float, default=32.0)
+    ap.add_argument("--lora-targets", choices=("attn", "all"), default="attn")
+    ap.add_argument("--train-arm", choices=("a3", "prompt"), default="a3")
+    ap.add_argument("--grad-checkpoint", action="store_true")
     ap.add_argument("--balance",
                     choices=("none", "class", "posonly"), default="class")
     args = ap.parse_args()
@@ -287,7 +294,20 @@ def main():
     host = InjectedHost(model, cfg)
     if args.prefill_only:
         print("[a3] prefill-only injection enabled", flush=True)
-    params = host.trainable_parameters()
+    lora_params = []
+    if args.lora:
+        from .lora import ALL_TARGETS, TARGETS as ATTN_TARGETS, wrap
+        targets = ALL_TARGETS if args.lora_targets == "all" else ATTN_TARGETS
+        mods = wrap(model, r=args.lora_r, alpha=args.lora_alpha,
+                    dropout=0.0, targets=targets)
+        lora_params = [q for m in mods for q in m.parameters() if q.requires_grad]
+        print(f"[a3] lora modules={len(mods)} "
+              f"params={sum(q.numel() for q in lora_params):,} "
+              f"targets={args.lora_targets}", flush=True)
+        if args.grad_checkpoint:
+            model.gradient_checkpointing_enable()
+            model.config.use_cache = False
+    params = host.trainable_parameters() + lora_params
     n_ad = sum(p.numel() for p in params)
     print(f"[a3] adapter params trainable={n_ad:,} layers={cfg.target_layers}",
           flush=True)
@@ -314,12 +334,13 @@ def main():
     step = 0
     for epoch in range(args.epochs):
         for item in train:
-            if item["is_control"]:
-                mem = encode_memory(host.model, tok, item["blocks"], cfg)
-                host.set_memory(mem)
+            if args.train_arm == "prompt":
+                prompt = "\n".join(item["blocks"]) + "\n" + item["query"]
+                host.set_memory(None)
             else:
+                prompt = item["query"]
                 host.set_memory(encode_memory(host.model, tok, item["blocks"], cfg))
-            ids, labels = encode_pair(tok, item["query"], item["target"],
+            ids, labels = encode_pair(tok, prompt, item["target"],
                                       cfg.device, args.content_only)
             raw = host(input_ids=ids, labels=labels).loss
             w = w_ctl if item["is_control"] else w_pos
