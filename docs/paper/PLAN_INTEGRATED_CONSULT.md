@@ -70,8 +70,14 @@ The coverage rule applies here and to all task-shaped evaluation; it does not
 apply to the compression condition, where the index contains the corpus.
 
 **M2 (loop, in condition A):** add refresh; PASS if the loop beats
-single-consult at equal budget with CI + sign test and the volume-matched
-one-shot control does not reproduce it (the −0.37 and its mechanism claim).
+single-consult at equal budget with CI + sign test, and the causal
+volume-matched one-shot control does not reproduce it (the −0.37 and its
+mechanism claim). The volume control uses the same number of blocks (and
+bytes) retrieved from the **first boundary only** — never blocks selected
+from future prefixes. An earlier draft moved future-boundary blocks to the
+front and leaked target information; it was discarded before measurement. If
+the first query cannot fill the block budget, the repeated first block is the
+control and the byte match is asserted per row.
 
 - Latency: end-to-end tokens/s and per-consult ms measured uncontended. Current
   measured state on c10g-k6: positions one-shot 60 ms (steady); new

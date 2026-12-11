@@ -89,6 +89,53 @@ def target_bits(response: dict, prefix_chars: int, target_nchars: int,
     }
 
 
+def target_bits_spans(response: dict, spans: list[tuple[int, int]],
+                      target_nbytes: int) -> dict:
+    """Sum logprobs of tokens intersecting any target character span.
+
+    Used for refresh: blocks are interleaved between target segments, so the
+    scored tokens are a union of spans, not one suffix. A token that touches
+    two spans (possible only when a block is empty) is charged once.
+    """
+    choice = response["choices"][0]
+    lp = choice.get("logprobs")
+    if not lp or "text_offset" not in lp or "token_logprobs" not in lp:
+        raise ScoreError("response lacks echo logprobs")
+    offsets = lp["text_offset"]
+    token_logprobs = lp["token_logprobs"]
+    tokens = lp.get("tokens") or []
+    if len(tokens) != len(offsets):
+        raise ScoreError("token/offset length mismatch")
+    spans = [(a, b) for a, b in spans if b > a]
+    vals = []
+    for i, s in enumerate(offsets):
+        if i == 0:
+            continue
+        e = offsets[i + 1] if i + 1 < len(offsets) else s + len(tokens[i])
+        if token_logprobs[i] is None:
+            continue
+        if any(e > a and s < b for a, b in spans):
+            vals.append(token_logprobs[i])
+    if not vals:
+        raise ScoreError("no scored target tokens")
+    return {
+        "bits": -sum(vals) / math.log(2),
+        "tokens": len(vals),
+        "prompt_tokens": len(token_logprobs),
+        "target_nbytes": target_nbytes,
+    }
+
+
+def score_prompt_spans(base_url: str, model: str, prompt: str,
+                       spans: list[tuple[int, int]], target_nbytes: int,
+                       timeout: float = 300.0) -> dict:
+    response = completion_echo(base_url, model, prompt, timeout)
+    scored = target_bits_spans(response, spans, target_nbytes)
+    scored["bpb"] = scored["bits"] / target_nbytes
+    scored["response"] = response
+    return scored
+
+
 def score_prompt(base_url: str, model: str, prefix: str, target: bytes,
                  timeout: float = 300.0) -> dict:
     target_text = target.decode("utf-8")
