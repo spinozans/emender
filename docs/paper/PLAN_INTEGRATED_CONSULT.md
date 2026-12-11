@@ -104,6 +104,10 @@ control and the byte match is asserted per row.
   (0.216 vs 0.269; T1 30/30 vs T2 29/1) and is the dev candidate, to be
   re-selected on the target host. The 0.466 mean is below the pre-registered
   0.5 bar on this scaffold host, so M1 is not claimed.
+- M2 control leakage was caught before measurement: an early volume arm moved
+  blocks selected from future prefixes to the front. The replacement is
+  causal (first-boundary query only, block count/bytes matched, repeated first
+  block if needed), and the full dev rerun is in progress.
 - Positions mode measured: unbounded LF walks are the tail (p50 527 ms on
   64-byte MEMs); `--positions-lf-budget 24` caps p50 to ~14 ms but returns
   positions in only 6–11% of frames on c10g-k6 (offsets valid). sxgc asked for

@@ -11,7 +11,8 @@ import pytest
 from integrated.blocks import SourceMap, extract_blocks
 from integrated.docs import DocMap
 from integrated.gate import decide, query_coverage
-from integrated.xsa_client import LongestMatchServe, Match, OneShotPositions, QueryRejected
+from integrated.xsa_client import (BatchedQuery, LongestMatchServe, Match,
+                                  OneShotPositions, QueryRejected)
 
 CONST = json.loads(Path("integrated/constants.json").read_text())
 
@@ -52,6 +53,20 @@ def test_gate_is_answer_free():
 def test_nul_query_rejected():
     with pytest.raises(QueryRejected):
         OneShotPositions("xsa", "c").query(b"a\0b")
+
+
+def test_leading_dash_query_is_stripped_to_suffix():
+    """A query starting with '-' would be parsed as an option; the client
+    must drop leading hyphens and return a true suffix match."""
+    src = Path(CONST["source"])
+    with src.open("rb") as f:
+        data = f.read(2_000_000)
+    i = data.find(b"-")
+    assert i >= 0
+    q = data[i:i + 64]
+    m = OneShotPositions(CONST["xsa"], CONST["container"], k=4).query(q)
+    assert m.query_len == len(q) - len(q) + len(q.lstrip(b"-"))
+    assert m.mem_len <= m.query_len
 
 
 def test_seam_token_charged_once_and_prefix_tokens_free():

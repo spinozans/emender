@@ -108,6 +108,9 @@ def run(c: dict, split: str, base_url: str, model: str, limit: int | None,
     fresh_source = SourceMap(c["fresh_source"])
     positions = OneShotPositions(c["xsa"], c["container"], k=c["k_positions"])
     runs = []
+    out_dir.mkdir(parents=True, exist_ok=True)
+    raw_path = out_dir / f"{split}-m2.partial.jsonl"
+    raw = raw_path.open("w")
 
     def blocks_for(boundary: int, query_source: SourceMap, label: str, mode: str,
                    max_blocks: int):
@@ -253,6 +256,8 @@ def run(c: dict, split: str, base_url: str, model: str, limit: int | None,
                 out.update({k: v for k, v in scored.items() if k != "response"})
                 out["response"] = scored["response"]
                 runs.append(out)
+                raw.write(json.dumps(out) + "\n")
+                raw.flush()
             print(f"[m2] {rec['id']} " + " ".join(
                 f"{a}={next(x['bpb'] for x in runs if x['id']==rec['id'] and x['arm']==a):.3f}"
                 for a in arms), flush=True)
@@ -264,6 +269,7 @@ def run(c: dict, split: str, base_url: str, model: str, limit: int | None,
     summary = {"runs": len(runs), "path": str(path)}
     (out_dir / f"{split}-m2.summary.json").write_text(json.dumps(summary, indent=2))
     print(f"[m2] done {summary}", flush=True)
+    raw.close()
     return summary
 
 

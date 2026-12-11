@@ -55,6 +55,14 @@ class OneShotPositions:
     def query(self, query: bytes, k: int | None = None) -> Match:
         if b"\0" in query:
             raise QueryRejected("NUL byte cannot travel in argv; use file/contexts mode")
+        # The CLI parses a leading '-' as an option. Dropping leading hyphens
+        # leaves a true suffix of the query (same end boundary), so positions
+        # remain valid; this is why query_len may be shorter than requested.
+        while query.startswith(b"-"):
+            query = query[1:]
+        if not query:
+            return Match(query_len=0, mem_len=0, qoff=0, occurrences=0,
+                         positions=())
         import time
         cmd = _argv([self.xsa, "mem", self.container, query, "-k", k or self.k, "--jsonl"])
         t0 = time.monotonic()
@@ -114,6 +122,8 @@ class BatchedQuery:
             for i, p in enumerate(chunk):
                 if b"\0" in p:
                     raise QueryRejected(f"NUL in pattern {base + i}")
+                if p.startswith(b"-"):
+                    raise QueryRejected(f"leading '-' in pattern {base + i}")
             cmd = _argv([self.xsa, "query", self.container] + chunk +
                         ["--limit", self.limit, "--output", "jsonl"])
             t0 = time.monotonic()
