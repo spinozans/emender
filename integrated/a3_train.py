@@ -26,6 +26,25 @@ import torch
 from .a3_run import (A3Config, InjectedHost, encode_memory, load_host)
 
 ABSTAIN = "ABSTAIN"
+SPAN_INSTRUCTION = (
+    "Task: the context ends at an exact match boundary. Using the reference "
+    "passages, output the short continuation (at most 8 bytes) that follows "
+    "the matched span. If no passage continues the match, output ABSTAIN. "
+    "Output only the continuation or ABSTAIN."
+)
+
+
+def build_prompt(item: dict, arm: str, cfg: A3Config) -> str:
+    instruction = getattr(cfg, "task_instruction", "") or ""
+    if arm in ("a3", "none"):
+        if instruction:
+            return instruction + "\n\nCONTEXT:\n" + item["query"]
+        return item["query"]
+    blocks = "\n".join(item["blocks"])
+    if instruction:
+        return (instruction + "\n\nREFERENCE PASSAGES:\n" + blocks
+                + "\n\nCONTEXT:\n" + item["query"])
+    return blocks + "\n" + item["query"]
 _NUM = re.compile(r"\d+")
 _WORD = re.compile(r"[A-Za-z0-9_-]+")
 
@@ -98,8 +117,7 @@ def evaluate_nll(host, tok, items: list[dict], cfg: A3Config, *, arm: str) -> li
     "cannot emit": a channel can lower NLL while still generating badly."""
     out_rows = []
     for item in items:
-        prompt = item["query"] if arm in ("a3", "none") else (
-            "\n".join(item["blocks"]) + "\n" + item["query"])
+        prompt = build_prompt(item, arm, cfg)
         if arm == "a3":
             host.set_memory(encode_memory(host.model, tok, item["blocks"], cfg))
         else:
@@ -127,8 +145,7 @@ def first_token_bits(host, tok, items: list[dict], cfg: A3Config, *,
     """
     rows = []
     for item in items:
-        prompt = item["query"] if arm in ("a3", "none") else (
-            "\n".join(item["blocks"]) + "\n" + item["query"])
+        prompt = build_prompt(item, arm, cfg)
         if arm == "a3":
             host.set_memory(encode_memory(host.model, tok, item["blocks"], cfg))
         else:
@@ -167,8 +184,7 @@ def evaluate(host, tok, items: list[dict], cfg: A3Config, *, arm: str,
              max_new: int = 12) -> list[dict]:
     rows = []
     for item in items:
-        prompt = item["query"] if arm in ("a3", "none") else (
-            "\n".join(item["blocks"]) + "\n" + item["query"])
+        prompt = build_prompt(item, arm, cfg)
         if arm == "a3":
             host.set_memory(encode_memory(host.model, tok, item["blocks"], cfg))
         else:
@@ -253,6 +269,7 @@ def main():
     ap.add_argument("--max-test", type=int, default=0)
     ap.add_argument("--eval-arms", default="a3,prompt")
     ap.add_argument("--compose-eval", default="")
+    ap.add_argument("--task-instruction", action="store_true")
     ap.add_argument("--eval-mode", choices=("gen", "nll", "both"), default="gen")
     ap.add_argument("--content-only", action="store_true")
     ap.add_argument("--prefill-only", action="store_true")
@@ -306,6 +323,9 @@ def main():
                        block_max_tokens=args.block_max_tokens)
         model, tok = load_host(cfg)
 
+    if args.task_instruction:
+        cfg.task_instruction = SPAN_INSTRUCTION
+        print("[a3] explicit span instruction enabled", flush=True)
     host = InjectedHost(model, cfg)
     if args.prefill_only:
         print("[a3] prefill-only injection enabled", flush=True)
@@ -356,10 +376,10 @@ def main():
             use_prompt = args.train_arm == "prompt" or (
                 args.train_arm == "both" and (epoch + item_idx) % 2 == 0)
             if use_prompt:
-                prompt = "\n".join(item["blocks"]) + "\n" + item["query"]
+                prompt = build_prompt(item, "prompt", cfg)
                 host.set_memory(None)
             else:
-                prompt = item["query"]
+                prompt = build_prompt(item, "a3", cfg)
                 host.set_memory(encode_memory(host.model, tok, item["blocks"], cfg))
             ids, labels = encode_pair(tok, prompt, item["target"],
                                       cfg.device, args.content_only)
@@ -448,9 +468,12 @@ def main():
                 if i["kind"] in ("sum3", "nested", "aggregate")]
         eval_c = hard[:150]
         crows = []
+        saved_instruction = getattr(cfg, "task_instruction", "")
+        cfg.task_instruction = ""
         for arm in ("a3", "prompt"):
             crows.extend(evaluate(host, tok, eval_c, cfg, arm=arm,
                                   max_new=12))
+        cfg.task_instruction = saved_instruction
         csummary = summarise(crows)
         for r in crows:
             r["compose_guardrail"] = True

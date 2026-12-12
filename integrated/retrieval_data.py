@@ -7,9 +7,11 @@ document removed entirely. An item is a *positive* only when the continuation
 actually occurs in at least one retrieved block; otherwise it is an absent
 control. That makes the requested evidence necessary AND checkable.
 
-Splits are by document: target document and every block document must belong
-to the same split, so a test target's document never appears as training
-evidence.
+The corpus is partitioned into a reserved target pool and a shared memory
+pool. Target documents are split train/dev/test and are never evidence; memory
+documents can be used by every split because they are never targets. Thus a
+test target cannot be memorised as a training target, while its retrieval
+distribution matches the training distribution.
 """
 from __future__ import annotations
 
@@ -37,6 +39,12 @@ def clean_text(raw: bytes) -> str | None:
     return text
 
 
+def doc_role(docid: int, modulus: int = 5) -> int:
+    """Reserved corpus role: 0 = may be a target, 1..k = memory-only."""
+    h = hashlib.sha256(f"doc-role:{docid}".encode()).hexdigest()[:8]
+    return int(h, 16) % modulus
+
+
 def split_of_doc(docid: int) -> str:
     h = hashlib.sha256(f"doc-split:{docid}".encode()).hexdigest()[:8]
     v = int(h, 16) % 100
@@ -55,7 +63,8 @@ def build(source_path: str, container: str, xsa: str, out_dir: str, *,
           block_before: int = 256, block_after: int = 128,
           k: int = 64, candidates: int = 20000, seed: int = 104729,
           min_depth: int = 512, max_blocks: int = 6,
-          client_jobs: int = 2, only_split: str | None = None) -> dict:
+          client_jobs: int = 2, only_split: str | None = None,
+          role_modulus: int = 5) -> dict:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     rng = random.Random(seed)
@@ -89,7 +98,7 @@ def build(source_path: str, container: str, xsa: str, out_dir: str, *,
             return None
     items, control_items = [], []
     counts = {"candidates": 0, "short": 0, "no_retrieval": 0,
-              "no_same_split_block": 0, "positive": 0, "control": 0,
+              "no_eligible_memory_block": 0, "positive": 0, "control": 0,
               "loc_probes": 0}
     t0 = time.time()
     budget = candidates
@@ -102,7 +111,12 @@ def build(source_path: str, container: str, xsa: str, out_dir: str, *,
         counts["loc_probes"] += len(pos0)
         for off, loc in zip(pos0, loc0):
             counts["candidates"] += 1
-            if only_split is not None and split_of_doc(loc.docid) != only_split:
+            src_doc = loc.docid
+            if doc_role(src_doc, role_modulus) != 0:
+                counts["source_is_memory_role"] = counts.get(
+                    "source_is_memory_role", 0) + 1
+                continue
+            if only_split is not None and split_of_doc(src_doc) != only_split:
                 counts["other_split"] = counts.get("other_split", 0) + 1
                 continue
             if loc.depth < min_depth:
@@ -142,19 +156,20 @@ def build(source_path: str, container: str, xsa: str, out_dir: str, *,
             if m is None or not m["positions"]:
                 counts["no_retrieval"] += 1
                 continue
-            src_doc = loc.docid
             split = split_of_doc(src_doc)
             cands = []
             seen = set()
             for p, d in zip(m["positions"], m["docids"]):
-                if d == src_doc or split_of_doc(d) != split:
+                # Shared memory pool (role != 0); target-pool docs are never
+                # evidence, so a held-out target cannot be memorised as memory.
+                if d == src_doc or doc_role(d, role_modulus) == 0:
                     continue
                 if p in seen:
                     continue
                 seen.add(p)
                 cands.append((int(p), int(d)))
             if not cands:
-                counts["no_same_split_block"] += 1
+                counts["no_eligible_memory_block"] += 1
                 continue
             loc_list = docs.probe([p for p, _ in cands])
             counts["loc_probes"] += len(cands)
@@ -171,7 +186,10 @@ def build(source_path: str, container: str, xsa: str, out_dir: str, *,
                 row = {"docid": d, "pos": p, "start": start, "end": end,
                        "text": text}
                 blocks.append(row)
-                if target in data:
+                # xsa positions are the START of the matched suffix. The
+                # evidence is the continuation at the match boundary.
+                if source.slice(p + suffix_len,
+                                p + suffix_len + len(target)) == target:
                     positives.append(row)
             if not positives:
                 if len(control_items) >= n_control:
@@ -184,6 +202,7 @@ def build(source_path: str, container: str, xsa: str, out_dir: str, *,
                     "target": target_text,
                     "docid": src_doc, "split": split,
                     "block_docids": [b["docid"] for b in blocks[:max_blocks]],
+                    "suffix_len": suffix_len,
                     "answer_in_blocks": False,
                 })
                 counts["control"] += 1
@@ -210,6 +229,7 @@ def build(source_path: str, container: str, xsa: str, out_dir: str, *,
                 "target": target_text,
                 "docid": src_doc, "split": split,
                 "block_docids": [b["docid"] for b in keep],
+                "suffix_len": suffix_len,
                 "answer_in_blocks": True,
             })
             counts["positive"] += 1
@@ -229,6 +249,8 @@ def build(source_path: str, container: str, xsa: str, out_dir: str, *,
                         "suffix_choices": list(suffix_choices),
                         "k": k, "seed": seed,
                         "only_split": only_split,
+                        "role_modulus": role_modulus,
+                        "alignment": "target at match_start + suffix_len",
                         "counts": counts}}
     (out / "retrieval.json").write_text(json.dumps(payload))
     (out / "receipt.json").write_text(json.dumps(

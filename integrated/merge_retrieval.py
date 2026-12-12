@@ -5,6 +5,8 @@ import argparse
 import json
 from pathlib import Path
 
+from .retrieval_data import doc_role
+
 
 def merge(shard_dirs, out_path: str) -> dict:
     items, controls = [], []
@@ -27,18 +29,26 @@ def merge(shard_dirs, out_path: str) -> dict:
         for item in bucket:
             assert set(item).issuperset(
                 {"id", "kind", "mode", "query", "blocks", "target", "split"})
-    # Verify exact document-disjointness across target/evidence on every split.
-    docs_by_split: dict[str, set[int]] = {"train": set(), "dev": set(),
-                                          "test": set()}
+    # Target documents are the held-out unit and must be disjoint across
+    # splits. Memory documents come from a shared, target-disjoint pool and are
+    # intentionally allowed to repeat across splits.
+    target_docs: dict[str, set[int]] = {"train": set(), "dev": set(),
+                                        "test": set()}
+    memory_docs: set[int] = set()
     for bucket in (items, controls):
         for item in bucket:
-            docs_by_split[item["split"]].update(item["block_docids"])
-            docs_by_split[item["split"]].add(item["docid"])
-    for a in docs_by_split:
-        for b in docs_by_split:
+            assert doc_role(item["docid"]) == 0, "target doc is in memory role"
+            target_docs[item["split"]].add(item["docid"])
+            for d in item["block_docids"]:
+                assert doc_role(d) != 0, "target-pool doc used as evidence"
+                memory_docs.add(d)
+    for a in target_docs:
+        for b in target_docs:
             if a < b:
-                overlap = docs_by_split[a] & docs_by_split[b]
-                assert not overlap, f"doc split leak {a}/{b}: {len(overlap)}"
+                overlap = target_docs[a] & target_docs[b]
+                assert not overlap, f"target split leak {a}/{b}: {len(overlap)}"
+    all_targets = set().union(*target_docs.values())
+    assert not (all_targets & memory_docs), "target document appeared as memory"
     payload = {"items": items, "control_items": controls,
                "meta": {"shards": [str(x) for x in shard_dirs],
                         "counts": counts}}
@@ -46,7 +56,10 @@ def merge(shard_dirs, out_path: str) -> dict:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload))
     counts.update({"merged_positive": len(items),
-                   "merged_control": len(controls), "output": str(out)})
+                   "merged_control": len(controls),
+                   "target_documents": len(all_targets),
+                   "memory_documents": len(memory_docs),
+                   "output": str(out)})
     (out.parent / "merge_receipt.json").write_text(json.dumps(counts, indent=1))
     print(f"[merge] positive={len(items)} control={len(controls)} -> {out}",
           flush=True)

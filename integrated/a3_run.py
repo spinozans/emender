@@ -33,6 +33,7 @@ class A3Config:
     # the prompt arm (and would have invalidated a G1/G2 comparison).
     block_max_tokens: int = 1024
     gate_width: int = 1
+    task_instruction: str = ""
 
 
 @dataclass

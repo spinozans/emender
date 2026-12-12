@@ -26,27 +26,37 @@ This run is **not** the earlier cross-attention design:
 `integrated.retrieval_data` samples the 10 GB source tape and asks xsa
 (`c10g-k6.sxi2`, stride 1/64) for a short suffix of the context. Context and
 target are real bytes. Memory blocks are match-local windows from other
-documents, clipped to their own m15 boundaries. The target document and all
-block documents are document-disjoint by construction (70/15/15). A positive
-requires the target bytes to be present in a retrieved block; a control has
-the same query shape with the target demonstrably absent, and requires
-`ABSTAIN`.
+documents, clipped to their own m15 boundaries.
 
-The pilot uses 8-byte targets. The raw yield at 16 bytes was 13/3,000 random
-positions, so the mining receipt is reported with the result; scarcity is not
-hidden. Mining used four detached workers; test-only shards were added (with
-a restart-safe client and shorter-suffix policy excluded after a timeout
-incident) until the held-out split had 408 positives / 764 controls. Merged
-data are 2,257 positives / 1,620 controls: train 1,719/709, dev 130/147,
-test 408/764. Every split's target and block documents are exactly disjoint.
+**Two earlier pilots were stopped before their test generations were read.**
+First, raw Pile continuation has low redundancy at 16 bytes (13/3,000 valid
+future targets elsewhere). Second, a naive fix required the target to appear
+anywhere in a +/-window; that is not evidence of continuation. xsa positions
+are match **starts**, and the instructed frozen ceiling on that construction
+was prompt 0.2115 versus no-memory 0.2067 (n=208): the blocks barely helped.
+The first G1/G2 training pair was terminated and their outputs are invalid.
 
-The test read is the same 600-item stratified sample for every configuration
-(208 positive / 392 control; deterministic selection), plus the same 150
-hard compose guardrail items.
+The valid construction is:
 
-For `span` items two exact rates are reported before unblinding: strict full
+* **Aligned labels:** target = source bytes at `position + suffix_len`, where
+  `position` is the matched suffix start. A block is positive only if its own
+  continuation at that boundary equals the target.
+* **Target/memory role pools:** a deterministic 20% of document IDs is the
+  reserved target pool; the other 80% is the shared memory pool. Target-pool
+  documents are never evidence in any split. Train/dev/test receive disjoint
+  source target documents (70/15/15); retrieval for all splits sees the same
+  memory pool distribution instead of a thinned 15% test slice.
+* **Absent controls:** same query and retrieved blocks, but no memory block
+  has the target continuation at its match boundary; the required output is
+  `ABSTAIN`.
+
+The final eval sample, held fixed across every arm, uses the same deterministic
+stratified subset and the same 150 hard compose guardrail items. Actual counts
+and mining yields are written to the merge receipt.
+
+For `span` items two exact rates are reported on raw generations: strict full
 output equality, and prefix-exact (the requested span is emitted, then the
-model may drift). The latter is analogous to the established numeric-answer
+model may drift). Prefix-exact is analogous to the established numeric-answer
 extraction and prevents a correct answer followed by drift from being scored
 as wrong.
 
