@@ -1,0 +1,85 @@
+{
+ "purpose": "development subset evidence; not leaderboard scores",
+ "models": {
+  "host": "Qwen3-8B",
+  "host_snapshot": "b968826d9c46dd6066d109eabc6255188de91218",
+  "dtype": "bfloat16",
+  "thinking": false,
+  "writing_critic": "AQuarterMile/WritingBench-Critic-Model-Qwen-7B",
+  "gpu_only": true
+ },
+ "inference_envs": {
+  "hf_vllm": "/home/erikg/emender/.venv",
+  "vllm": "0.19.0",
+  "vllm_python": "/home/erikg/localz/vllm-env/bin/python",
+  "torch": "2.10.0+cu128",
+  "transformers": "4.57.6"
+ },
+ "xsa": {
+  "binary": "/home/erikg/.cargo/bin/xsa-1cfcdd6d757c",
+  "sha256": "e14c7badc2d5bb1e208ac93b87c973d26b44e438a51b054abd0864a24be7fa91"
+ },
+ "bigcodebench": {
+  "image": "bigcodebench/bigcodebench-evaluate@sha256:a3cd34ec3840a49d6b7afb240f4bdd47c350bc5991043fd0a91773830f7cd405",
+  "package_version": "0.2.2",
+  "override_tasks_sha256": "2f8a10ad5dc3eee6422dc84171fa599da4d309f81f2c4157b8d3c4bca957c85d",
+  "offline": true,
+  "excluded_gt_failures": [
+   "BigCodeBench/101",
+   "BigCodeBench/177",
+   "BigCodeBench/417",
+   "BigCodeBench/418",
+   "BigCodeBench/590",
+   "BigCodeBench/655",
+   "BigCodeBench/1012"
+  ],
+  "eval_subset_n": 40
+ },
+ "datasets": {
+  "qasper": {
+   "local": "/mnt/nvme2n1/erikg/emend/bench/qasper",
+   "split": "validation first100 answerable",
+   "index_docs": 13266
+  },
+  "hotpotqa": {
+   "local": "/mnt/nvme2n1/erikg/emend/bench/hotpotqa/validation300.json",
+   "queries": "first100 validation",
+   "kb_paragraphs": 2964
+  },
+  "writingbench": {
+   "local": "/mnt/nvme2n1/erikg/emend/bench/writingbench.jsonl",
+   "derived_tasks": 30,
+   "per_domain": 5,
+   "min_chars": 1000,
+   "max_tokens": 8192,
+   "critic_scores": "official criteria, local Qwen-7B critic, not Claude"
+  },
+  "bigcodebench_hard": {
+   "local": "/mnt/nvme2n1/erikg/emend/bench/bigcodebench_hard",
+   "version": "v0.1.4",
+   "tasks": 148
+  }
+ },
+ "raw_outputs": {
+  "qasper": "/mnt/nvme2n1/erikg/emend/bench/qasper_dev/run100.jsonl",
+  "hotpotqa": [
+   "/mnt/nvme2n1/erikg/emend/bench/hotpot_dev/run100.jsonl",
+   "/mnt/nvme2n1/erikg/emend/bench/hotpot_dev/extra100.jsonl",
+   "/mnt/nvme2n1/erikg/emend/bench/hotpot_dev/bm25wide100.jsonl"
+  ],
+  "writing": "/mnt/nvme2n1/erikg/emend/bench/writing_dev/generations.jsonl",
+  "writing_scores": "/mnt/nvme2n1/erikg/emend/bench/writing_dev/scored.json",
+  "bigcode_eval": [
+   "/mnt/nvme2n1/erikg/emend/bench/bigcode_dev/eval40",
+   "/mnt/nvme2n1/erikg/emend/bench/bigcode_dev/eval40_lib"
+  ]
+ },
+ "caveats": [
+  "development subsets only; no leaderboard claims",
+  "public benchmark contamination possible",
+  "writing judge is local Qwen-7B, not human or Claude",
+  "QASPER citation placeholders depress absolute F1",
+  "HotpotKB is fixed 2964-paragraph union",
+  "BigCode eval subset only; no network; seven GT failures excluded"
+ ]
+}
