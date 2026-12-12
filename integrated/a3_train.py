@@ -469,7 +469,7 @@ def main():
             ctl = [i for i in eval_pool if i["is_control"]]
             random.Random(0).shuffle(pos)
             random.Random(1).shuffle(ctl)
-            n_pos = min(len(pos), args.max_test * len(pos) // max(1, len(test)))
+            n_pos = min(len(pos), args.max_test * len(pos) // max(1, len(eval_pool)))
             n_ctl = min(len(ctl), args.max_test - n_pos)
             eval_items = pos[:n_pos] + ctl[:n_ctl]
     rows = []

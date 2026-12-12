@@ -74,8 +74,7 @@ target 'vice hav' generated ' vice hav\n e made Havit a leader. With any' prefix
 target 'jplist.j' generated ' jplist.jqurery-ui-bundle.min.css"'      prefix=True
 ```
 
-## Development results (dev n=137 positive / 163 control for paired
-analyses; n=140/160 for the summaries below)
+## Development results (dev n=137 positive / 163 control)
 
 All arms share the same host, chat interface, marker format and data. `hook`
 means the cross-attention Emender channel; `prompt` means exact blocks
