@@ -153,6 +153,13 @@ Paired contrasts (exact sign test, two-sided; paired bootstrap 95%):
 The frozen hook and no-memory rows are bit-identical measurements, as
 required for the zero-init identity check.
 
+**Control caution.** The no-memory arm also scores 0.990 on the control
+class. The control number therefore demonstrates a learned answer-class
+prior under this instruction; it is not, by itself, evidence that the model
+checks consensus across passages. The memory-use claim rests on the
+positive-side separation (0.890 prompt vs 0.027 no memory), where the answer
+is not available without the evidence.
+
 ## What this says
 
 1. **The whole-model LoRA experiment was run.** The host was not kept frozen.
