@@ -29,6 +29,7 @@ class A3Config:
     target_layers: tuple[int, ...] = (20, 24, 28)
     num_heads: int = 8
     block_max_tokens: int = 384
+    gate_width: int = 1
 
 
 @dataclass
@@ -104,7 +105,8 @@ class InjectedHost(nn.Module):
         self.adapters = nn.ModuleDict()
         for layer in cfg.target_layers:
             self.adapters[str(layer)] = MemoryCrossAttention(
-                hidden, num_heads=cfg.num_heads)
+                hidden, num_heads=cfg.num_heads,
+                gate_width=getattr(cfg, "gate_width", 1))
         self.adapters.to(cfg.device)
         for p in self.model.parameters():
             p.requires_grad_(False)

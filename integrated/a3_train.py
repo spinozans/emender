@@ -43,6 +43,8 @@ def answer_of(gen: str, kind: str) -> str:
     is deliberately first-match.
     """
     text = gen.strip()
+    if kind == "span":
+        return text
     if kind in ("sum", "aggregate", "sum3", "nested"):
         m = _NUM.search(text)
         return m.group(0) if m else ""
@@ -75,7 +77,12 @@ def build_items(data: dict) -> tuple[list[dict], list[dict], list[dict]]:
                "blocks": item["blocks"], "query": item["query"],
                "target": f" {item['target'].strip()}", "is_control": False,
                "group": item["mode"]}
-        {"train": train, "dev": dev, "test": test}[split_of(item["id"])].append(rec)
+        # Generated real-corpus items carry a DOCUMENT split; remapping by
+        # item hash would put the same document (and its block neighbours) in
+        # both train and test. Compose/select fixtures have no split and keep
+        # the hash split.
+        dest = item.get("split") or split_of(item["id"])
+        {"train": train, "dev": dev, "test": test}[dest].append(rec)
     for ctl in data["control_items"]:
         rec = {"id": ctl["id"], "kind": ctl["kind"], "mode": ctl.get("mode"),
                "blocks": ctl["blocks"], "query": ctl["query"],
@@ -89,7 +96,7 @@ def evaluate_nll(host, tok, items: list[dict], cfg: A3Config, *, arm: str) -> li
     "cannot emit": a channel can lower NLL while still generating badly."""
     out_rows = []
     for item in items:
-        prompt = item["query"] if arm == "a3" else (
+        prompt = item["query"] if arm in ("a3", "none") else (
             "\n".join(item["blocks"]) + "\n" + item["query"])
         if arm == "a3":
             host.set_memory(encode_memory(host.model, tok, item["blocks"], cfg))
@@ -118,7 +125,7 @@ def first_token_bits(host, tok, items: list[dict], cfg: A3Config, *,
     """
     rows = []
     for item in items:
-        prompt = item["query"] if arm == "a3" else (
+        prompt = item["query"] if arm in ("a3", "none") else (
             "\n".join(item["blocks"]) + "\n" + item["query"])
         if arm == "a3":
             host.set_memory(encode_memory(host.model, tok, item["blocks"], cfg))
@@ -158,7 +165,7 @@ def evaluate(host, tok, items: list[dict], cfg: A3Config, *, arm: str,
              max_new: int = 12) -> list[dict]:
     rows = []
     for item in items:
-        prompt = item["query"] if arm == "a3" else (
+        prompt = item["query"] if arm in ("a3", "none") else (
             "\n".join(item["blocks"]) + "\n" + item["query"])
         if arm == "a3":
             host.set_memory(encode_memory(host.model, tok, item["blocks"], cfg))
@@ -204,7 +211,7 @@ def summarise(rows: list[dict]) -> dict:
 
 def _summarise_arm(rows: list[dict]) -> dict:
     out = {}
-    for group in ("compose", "select", "control"):
+    for group in ("compose", "select", "optional", "absent", "control"):
         sub = [r for r in rows if r["group"] == group]
         if not sub:
             continue
@@ -243,9 +250,11 @@ def main():
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--max-test", type=int, default=0)
     ap.add_argument("--eval-arms", default="a3,prompt")
+    ap.add_argument("--compose-eval", default="")
     ap.add_argument("--eval-mode", choices=("gen", "nll", "both"), default="gen")
     ap.add_argument("--content-only", action="store_true")
     ap.add_argument("--prefill-only", action="store_true")
+    ap.add_argument("--gate-width", type=int, default=1)
     ap.add_argument("--lora", action="store_true")
     ap.add_argument("--lora-r", type=int, default=16)
     ap.add_argument("--lora-alpha", type=float, default=32.0)
@@ -283,12 +292,13 @@ def main():
                             max_position_embeddings=256)
         model = Qwen3ForCausalLM(cfg_t).eval()
         cfg = A3Config(host_path="tiny", device="cpu", dtype="float32",
-                       target_layers=(1, 3, 5), num_heads=4, block_max_tokens=64)
+                       target_layers=(1, 3, 5), num_heads=4,
+                       block_max_tokens=64, gate_width=args.gate_width)
         train, test = train[:6], test[:4]
     else:
         cfg = A3Config(host_path=args.host, device=args.device,
                        dtype="bfloat16", target_layers=layers,
-                       num_heads=args.num_heads)
+                       num_heads=args.num_heads, gate_width=args.gate_width)
         model, tok = load_host(cfg)
 
     host = InjectedHost(model, cfg)
@@ -333,8 +343,14 @@ def main():
     t0 = time.time()
     step = 0
     for epoch in range(args.epochs):
-        for item in train:
-            if args.train_arm == "prompt":
+        for item_idx, item in enumerate(train):
+            # "both" alternates delivery per epoch: every item is seen through
+            # the prompt and through the hook, and the two paths share the same
+            # target. This teaches hook equivalence without making the hook the
+            # only way the task is ever presented.
+            use_prompt = args.train_arm == "prompt" or (
+                args.train_arm == "both" and (epoch + item_idx) % 2 == 0)
+            if use_prompt:
                 prompt = "\n".join(item["blocks"]) + "\n" + item["query"]
                 host.set_memory(None)
             else:
@@ -369,7 +385,16 @@ def main():
     if args.max_test:
         hard = [i for i in test if i["kind"] in ("sum3", "nested", "aggregate")]
         rest = [i for i in test if i not in hard]
-        eval_items = (hard + rest)[:args.max_test] if hard else test[:args.max_test]
+        if hard:
+            eval_items = (hard + rest)[:args.max_test]
+        else:
+            # Positive/control items are stored in separate blocks; taking a
+            # prefix would silently evaluate only one class.
+            pos = [i for i in test if not i["is_control"]]
+            ctl = [i for i in test if i["is_control"]]
+            n_pos = min(len(pos), args.max_test * len(pos) // max(1, len(test)))
+            n_ctl = min(len(ctl), args.max_test - n_pos)
+            eval_items = pos[:n_pos] + ctl[:n_ctl]
     rows = []
     nll_rows = []
     ft_rows = []
@@ -406,6 +431,28 @@ def main():
     (out_path.parent / f"a3_summary_{out_path.stem}.json").write_text(
         json.dumps(summary, indent=2))
     print(json.dumps(summary, indent=2), flush=True)
+
+    # Guardrail: the skill the host already had must survive training. The
+    # frozen baseline on the same 150 hard compose items is 0.820 (F_frozen).
+    if args.compose_eval:
+        cdef = json.loads(Path(args.compose_eval).read_text())
+        ctest = build_items(cdef)[2]
+        hard = [i for i in ctest
+                if i["kind"] in ("sum3", "nested", "aggregate")]
+        eval_c = hard[:150]
+        crows = []
+        for arm in ("a3", "prompt"):
+            crows.extend(evaluate(host, tok, eval_c, cfg, arm=arm,
+                                  max_new=12))
+        csummary = summarise(crows)
+        for r in crows:
+            r["compose_guardrail"] = True
+        with (out_path.parent / f"compose_{out_path.stem}.jsonl").open("w") as fh:
+            for r in crows:
+                fh.write(json.dumps(r) + "\n")
+        (out_path.parent / f"compose_summary_{out_path.stem}.json").write_text(
+            json.dumps(csummary, indent=2))
+        print("COMPOSE_GUARDRAIL", json.dumps(csummary, indent=2), flush=True)
 
 
 if __name__ == "__main__":

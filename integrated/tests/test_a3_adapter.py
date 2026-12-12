@@ -96,3 +96,19 @@ def test_bad_layer_index_refused():
         assert "out of range" in str(exc)
     else:
         raise AssertionError("out-of-range target layer must be refused")
+
+
+def test_wide_gate_is_identity_at_init_and_trains():
+    torch.manual_seed(0)
+    ad = MemoryCrossAttention(H, num_heads=4, gate_width=8)
+    h = torch.randn(B, T, H)
+    assert torch.equal(ad(h, _mem()), h)
+    assert ad.gate.out_features == 8
+    opt = torch.optim.AdamW(ad.parameters(), lr=1e-2)
+    base = ad(h, _mem())
+    loss = (base - torch.randn(B, T, H)).pow(2).mean()
+    loss.backward()
+    opt.step()
+    assert any(p.grad is not None and torch.any(p.grad != 0)
+               for p in (ad.gate_prop.weight, ad.gate_up.weight))
+    assert not torch.allclose(ad(h, _mem()), h)

@@ -31,7 +31,8 @@ class MemoryCrossAttention(nn.Module):
     """hidden <- hidden + CrossAttn(hidden, memory). Identity at init."""
 
     def __init__(self, hidden_size: int, num_heads: int = 8,
-                 kv_size: int | None = None, dropout: float = 0.0):
+                 kv_size: int | None = None, dropout: float = 0.0,
+                 gate_width: int = 1):
         super().__init__()
         if hidden_size % num_heads:
             raise ValueError("hidden_size must be divisible by num_heads")
@@ -47,8 +48,19 @@ class MemoryCrossAttention(nn.Module):
         # it a large adapter can erase the prompt entirely: the first four A3
         # configurations emitted one constant digit for every input, which is
         # interference, not a composition result.
-        self.gate = nn.Linear(hidden_size, 1)
+        self.gate_width = int(gate_width)
+        if self.gate_width < 1:
+            raise ValueError("gate_width must be >= 1")
+        self.gate = nn.Linear(hidden_size, self.gate_width)
         self.dropout = dropout
+        if self.gate_width > 1:
+            # Wider gate: a per-position W-wide code selects which evidence
+            # features pass, then is projected back to the residual stream.
+            # gate_up is zero-initialised, so the hook still starts at exact
+            # identity and can only grow authority where it helps.
+            self.gate_prop = nn.Linear(hidden_size, self.gate_width, bias=False)
+            self.gate_up = nn.Linear(self.gate_width, hidden_size, bias=False)
+            nn.init.zeros_(self.gate_up.weight)
         nn.init.zeros_(self.out.weight)
         nn.init.zeros_(self.gate.weight)
         nn.init.constant_(self.gate.bias, -6.0)
@@ -81,7 +93,12 @@ class MemoryCrossAttention(nn.Module):
             dropout_p=self.dropout if self.training else 0.0)
         ctx = ctx.transpose(1, 2).reshape(b, t, h)
         g = torch.sigmoid(self.gate(self.ln(hidden)))
-        return (hidden + g * self.out(ctx)).to(out_dtype)
+        residual = self.out(ctx)
+        if self.gate_width > 1:
+            code = g * self.gate_prop(ctx)
+            residual = residual + self.gate_up(code)
+            g = g.mean(dim=-1, keepdim=True).expand_as(residual)
+        return (hidden + g * residual).to(out_dtype)
 
 
 @dataclass
@@ -149,9 +166,9 @@ class MemoryInjected(nn.Module):
 
 def attach(host_layers: nn.ModuleList, hidden_size: int, *,
            target_layers=(20, 24, 28), num_heads: int = 8,
-           kv_size: int | None = None) -> MemoryInjected:
+           kv_size: int | None = None, gate_width: int = 1) -> MemoryInjected:
     adapter = MemoryCrossAttention(hidden_size, num_heads=num_heads,
-                                   kv_size=kv_size)
+                                   kv_size=kv_size, gate_width=gate_width)
     return MemoryInjected(host_layers, adapter, list(target_layers))
 
 
