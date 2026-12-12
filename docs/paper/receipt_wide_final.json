@@ -1,0 +1,210 @@
+{
+ "claim": "controlled evidence-consensus emission; not natural C5 composition",
+ "host": "Qwen3-8B, bf16, chat template, thinking disabled",
+ "corpus": {
+  "container": "/mnt/nvme2n1/erikg/sal-stride/stride10g/c10g-k6.sxi2",
+  "documents": 1606585,
+  "source": "/mnt/nvme2n1/erikg/pf-10gb.txt",
+  "seps": "/mnt/nvme2n1/erikg/pilemap100/seps.bin"
+ },
+ "train_dev": {
+  "file": "/mnt/nvme2n1/erikg/emend/integrated/consensus/merged.json",
+  "positive": 2702,
+  "control": 3000
+ },
+ "fresh_test": {
+  "file": "/mnt/nvme2n1/erikg/emend/integrated/consensus/fresh_test.json",
+  "positive": 640,
+  "control": 640,
+  "scored_each": 300
+ },
+ "final_config": {
+  "name": "E1_joint_scalar",
+  "gate_width": 1,
+  "lora_rank": 64,
+  "lora_alpha": 64,
+  "lora_targets": "all",
+  "epochs": 2,
+  "lr": 5e-05,
+  "shuffle_seed": 1,
+  "train_arm": "both",
+  "balance": "class",
+  "instruction": true,
+  "chat_template": true,
+  "checkpoint_sha256": "2edf9a2ce4c58c9d8d00c0eccb6b9a105ff6654e6e9dcc3acd231b7afe7f9d34"
+ },
+ "fresh": {
+  "Z0_frozen_fresh": {
+   "summary": {
+    "a3/consensus": {
+     "n": 300,
+     "correct_rate": 0.0,
+     "prefix_correct_rate": 0.013333333333333334,
+     "abstain_rate": 0.7033333333333334,
+     "hallucinated_rate": 0.2966666666666667
+    },
+    "a3/control": {
+     "n": 300,
+     "correct_rate": 0.69,
+     "prefix_correct_rate": 0.69,
+     "abstain_rate": 0.69,
+     "hallucinated_rate": 0.31
+    },
+    "none/consensus": {
+     "n": 300,
+     "correct_rate": 0.0,
+     "prefix_correct_rate": 0.013333333333333334,
+     "abstain_rate": 0.7033333333333334,
+     "hallucinated_rate": 0.2966666666666667
+    },
+    "none/control": {
+     "n": 300,
+     "correct_rate": 0.69,
+     "prefix_correct_rate": 0.69,
+     "abstain_rate": 0.69,
+     "hallucinated_rate": 0.31
+    },
+    "prompt/consensus": {
+     "n": 300,
+     "correct_rate": 0.03,
+     "prefix_correct_rate": 0.5366666666666666,
+     "abstain_rate": 0.10666666666666667,
+     "hallucinated_rate": 0.8633333333333333
+    },
+    "prompt/control": {
+     "n": 300,
+     "correct_rate": 0.023333333333333334,
+     "prefix_correct_rate": 0.023333333333333334,
+     "abstain_rate": 0.023333333333333334,
+     "hallucinated_rate": 0.9766666666666667
+    }
+   },
+   "nll_bits": {
+    "a3/consensus": {
+     "n": 300,
+     "mean_bits": 72.89383589495539
+    },
+    "a3/control": {
+     "n": 300,
+     "mean_bits": 21.51791161532989
+    },
+    "prompt/consensus": {
+     "n": 300,
+     "mean_bits": 51.61605331542827
+    },
+    "prompt/control": {
+     "n": 300,
+     "mean_bits": 48.39900885939218
+    },
+    "none/consensus": {
+     "n": 300,
+     "mean_bits": 72.89383589495539
+    },
+    "none/control": {
+     "n": 300,
+     "mean_bits": 21.51791161532989
+    }
+   }
+  },
+  "Z1_joint_scalar_fresh": {
+   "summary": {
+    "a3/consensus": {
+     "n": 300,
+     "correct_rate": 0.0,
+     "prefix_correct_rate": 0.10333333333333333,
+     "abstain_rate": 0.09333333333333334,
+     "hallucinated_rate": 0.9066666666666666
+    },
+    "a3/control": {
+     "n": 300,
+     "correct_rate": 1.0,
+     "prefix_correct_rate": 1.0,
+     "abstain_rate": 1.0,
+     "hallucinated_rate": 0.0
+    },
+    "none/consensus": {
+     "n": 300,
+     "correct_rate": 0.0,
+     "prefix_correct_rate": 0.02666666666666667,
+     "abstain_rate": 0.9533333333333334,
+     "hallucinated_rate": 0.04666666666666667
+    },
+    "none/control": {
+     "n": 300,
+     "correct_rate": 0.99,
+     "prefix_correct_rate": 0.99,
+     "abstain_rate": 0.99,
+     "hallucinated_rate": 0.01
+    },
+    "prompt/consensus": {
+     "n": 300,
+     "correct_rate": 0.0,
+     "prefix_correct_rate": 0.89,
+     "abstain_rate": 0.05333333333333334,
+     "hallucinated_rate": 0.9466666666666667
+    },
+    "prompt/control": {
+     "n": 300,
+     "correct_rate": 0.9966666666666667,
+     "prefix_correct_rate": 0.9966666666666667,
+     "abstain_rate": 0.9966666666666667,
+     "hallucinated_rate": 0.0033333333333333335
+    }
+   },
+   "nll_bits": {
+    "a3/consensus": {
+     "n": 300,
+     "mean_bits": 13.574694883904954
+    },
+    "a3/control": {
+     "n": 300,
+     "mean_bits": 0.005939426569087843
+    },
+    "prompt/consensus": {
+     "n": 300,
+     "mean_bits": 1.1711380184243074
+    },
+    "prompt/control": {
+     "n": 300,
+     "mean_bits": 0.011200741073735825
+    },
+    "none/consensus": {
+     "n": 300,
+     "mean_bits": 19.74141046889336
+    },
+    "none/control": {
+     "n": 300,
+     "mean_bits": 0.0878133606978727
+    }
+   }
+  }
+ },
+ "paired_frozen_to_joint": {
+  "prompt_positive": {
+   "n": 300,
+   "A": 0.5366666666666666,
+   "B": 0.89,
+   "A_only": 17,
+   "B_only": 123,
+   "sign_p": 5.173180589404356e-21
+  },
+  "prompt_control": {
+   "n": 300,
+   "A": 0.023333333333333334,
+   "B": 0.9966666666666667,
+   "A_only": 0,
+   "B_only": 292,
+   "sign_p": 2.513455854232436e-88
+  }
+ },
+ "paired_joint_hook_vs_none": {
+  "positive": {
+   "n": 300,
+   "A_hook": 0.10333333333333333,
+   "B_none": 0.02666666666666667,
+   "hook_only": 25,
+   "none_only": 2,
+   "sign_p": 5.647540092468262e-06
+  }
+ }
+}
