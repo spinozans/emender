@@ -111,21 +111,30 @@ def main() -> None:
                     default="/mnt/nvme2n1/erikg/emend/integrated/a3runs")
     args = ap.parse_args()
     g1, g2, fr = load(args.g1), load(args.g2), load(args.frozen)
-    # Same test items must have been scored by all three configurations.
-    assert {(ar, i) for ar, i in g1 if ar == "a3"} == \
-           {(ar, i) for ar, i in g2 if ar == "a3"} == \
-           {(ar, i) for ar, i in fr if ar == "a3"}, "item sets differ"
-    out = {"g1_vs_g2": {arm: suite(g1, g2, arm=arm) for arm in ARMS}}
+    item_sets = [{(ar, i) for ar, i in run if ar == "a3"}
+                 for run in (g1, g2, fr)]
+    assert item_sets[0] == item_sets[1] == item_sets[2], "item sets differ"
+    out = {"g1_vs_g2": {arm: suite(g1, g2, arm=arm) for arm in ARMS},
+           "frozen": {arm: suite(fr, fr, arm=arm) for arm in ARMS}}
     root = Path(args.root)
-    cs = {n: load(str(root / f"compose_{n}.jsonl"))
-          for n in ("G1_wide", "G2_wide", "F_retrieval")}
+    stems = {n: Path(p).stem for n, p in
+             (("g1", args.g1), ("g2", args.g2), ("frozen", args.frozen))}
+    cs = {n: load(str(root / f"compose_{stems[n]}.jsonl")) for n in stems}
     out["compose_guardrail"] = {
-        "frozen": compose(cs["F_retrieval"], cs["F_retrieval"], arm="prompt"),
-        "g1_prompt": compose(cs["F_retrieval"], cs["G1_wide"], arm="prompt"),
-        "g2_prompt": compose(cs["F_retrieval"], cs["G2_wide"], arm="prompt"),
-        "g1_a3": compose(cs["F_retrieval"], cs["G1_wide"], arm="a3"),
-        "g2_a3": compose(cs["F_retrieval"], cs["G2_wide"], arm="a3"),
+        "frozen": compose(cs["frozen"], cs["frozen"], arm="prompt"),
+        "g1_prompt": compose(cs["frozen"], cs["g1"], arm="prompt"),
+        "g2_prompt": compose(cs["frozen"], cs["g2"], arm="prompt"),
+        "g1_a3": compose(cs["frozen"], cs["g1"], arm="a3"),
+        "g2_a3": compose(cs["frozen"], cs["g2"], arm="a3"),
     }
+    chat_paths = {n: root / f"compose_chat_{stems[n]}.jsonl" for n in stems}
+    if all(p.exists() for p in chat_paths.values()):
+        cc = {n: load(str(p)) for n, p in chat_paths.items()}
+        out["compose_chat_guardrail"] = {
+            "frozen": compose(cc["frozen"], cc["frozen"], arm="prompt"),
+            "g1_prompt": compose(cc["frozen"], cc["g1"], arm="prompt"),
+            "g2_prompt": compose(cc["frozen"], cc["g2"], arm="prompt"),
+        }
     Path(args.out).write_text(json.dumps(out, indent=2))
     print(json.dumps(out, indent=2))
 

@@ -281,6 +281,10 @@ def main():
     ap.add_argument("--save-adapter", default=None)
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--max-test", type=int, default=0)
+    ap.add_argument("--eval-split", choices=("dev", "test"), default="test")
+    ap.add_argument("--shuffle-seed", type=int, default=-1)
+    ap.add_argument("--save-ckpt", default="")
+    ap.add_argument("--load-ckpt", default="")
     ap.add_argument("--eval-arms", default="a3,prompt")
     ap.add_argument("--compose-eval", default="")
     ap.add_argument("--task-instruction", action="store_true")
@@ -361,6 +365,21 @@ def main():
             model.gradient_checkpointing_enable()
             model.config.use_cache = False
     params = host.trainable_parameters() + lora_params
+    if args.load_ckpt:
+        ckpt = torch.load(args.load_ckpt, map_location="cpu",
+                          weights_only=False)
+        host.adapters.load_state_dict(ckpt["adapters"])
+        saved_lora = ckpt.get("lora", [])
+        if saved_lora and not lora_params:
+            raise SystemExit("--load-ckpt contains LoRA but --lora not given")
+        if lora_params:
+            if len(saved_lora) != len(lora_params):
+                raise SystemExit("LoRA checkpoint shape/config mismatch")
+            with torch.no_grad():
+                for param, saved in zip(lora_params, saved_lora):
+                    param.copy_(saved.to(device=param.device,
+                                         dtype=param.dtype))
+        print(f"[a3] loaded checkpoint {args.load_ckpt}", flush=True)
     n_ad = sum(p.numel() for p in params)
     print(f"[a3] adapter params trainable={n_ad:,} layers={cfg.target_layers}",
           flush=True)
@@ -386,7 +405,10 @@ def main():
     t0 = time.time()
     step = 0
     for epoch in range(args.epochs):
-        for item_idx, item in enumerate(train):
+        epoch_items = list(train)
+        if args.shuffle_seed >= 0:
+            random.Random(args.shuffle_seed).shuffle(epoch_items)
+        for item_idx, item in enumerate(epoch_items):
             # "both" alternates delivery by epoch and item parity, so every
             # item sees the prompt and the hook across two epochs while both
             # paths share the same target. This teaches hook equivalence
@@ -418,23 +440,33 @@ def main():
                       f"({time.time() - t0:.0f}s)", flush=True)
     print(f"[a3] trained {step} steps in {time.time() - t0:.0f}s", flush=True)
 
+    if args.save_ckpt:
+        Path(args.save_ckpt).parent.mkdir(parents=True, exist_ok=True)
+        torch.save({"adapters": {k: v.detach().cpu()
+                                 for k, v in host.adapters.state_dict().items()},
+                    "lora": [p.detach().cpu() for p in lora_params],
+                    "args": vars(args)}, args.save_ckpt)
+        print(f"[a3] checkpoint saved {args.save_ckpt}", flush=True)
+
     if args.save_adapter:
         Path(args.save_adapter).parent.mkdir(parents=True, exist_ok=True)
         torch.save({k: v for k, v in host.adapters.state_dict().items()},
                    args.save_adapter)
         print(f"[a3] adapter saved {args.save_adapter}", flush=True)
 
-    eval_items = test
+    eval_pool = dev if args.eval_split == "dev" else test
+    eval_items = eval_pool
     if args.max_test:
-        hard = [i for i in test if i["kind"] in ("sum3", "nested", "aggregate")]
-        rest = [i for i in test if i not in hard]
+        hard = [i for i in eval_pool
+                if i["kind"] in ("sum3", "nested", "aggregate")]
+        rest = [i for i in eval_pool if i not in hard]
         if hard:
             eval_items = (hard + rest)[:args.max_test]
         else:
             # Positive/control items are stored in separate blocks; taking a
             # prefix would silently evaluate only one class.
-            pos = [i for i in test if not i["is_control"]]
-            ctl = [i for i in test if i["is_control"]]
+            pos = [i for i in eval_pool if not i["is_control"]]
+            ctl = [i for i in eval_pool if i["is_control"]]
             random.Random(0).shuffle(pos)
             random.Random(1).shuffle(ctl)
             n_pos = min(len(pos), args.max_test * len(pos) // max(1, len(test)))
