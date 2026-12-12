@@ -136,15 +136,33 @@ for a final frozen comparison.
 | setup | pass@1 (n=40) |
 |---|---:|
 | no context | 12/40 = 0.300 |
-| suffix Emender API docs | 9/40 = 0.225 |
+| suffix Emender API docs (global) | 9/40 = 0.225 |
 | marker suffix | 11/40 = 0.275 |
-| BM25 API docs | 7/40 = 0.175 |
+| BM25 API docs (global) | 7/40 = 0.175 |
+| **Emender restricted to task-declared `libs`** | **13/40 = 0.325** |
+| BM25 restricted to task-declared `libs` | 9/40 = 0.225 |
+| irrelevant-library context | 6/40 = 0.150 |
 
-No arm is significantly better than baseline. Irrelevant-library context is
-worse (6/40; six baseline-only passes vs zero reverse, exact sign p=0.031).
-Results for library-metadata-filtered retrieval are pending; they test
-whether the loss comes from wrong-library retrieval rather than from context
-per se.
+No setup beats the no-context control significantly at n=40. Irrelevant
+library context is significantly worse: six baseline-only passes vs zero
+reverse, exact sign p=0.031. Library restriction repairs four tasks lost by
+global exact retrieval (4 vs 0, p=0.125) but that is directional, not a
+significant gain. BM25-lib vs no context is 5 vs 2 losses (p=0.453).
+
+**Execution note.** Generated code and tests run with networking disabled,
+all capabilities dropped, `no-new-privileges`, uid/gid 1000, memory/CPU
+limits, and the official evaluation image. Seven tasks whose ground truth did
+not complete in that offline sandbox are excluded before sampling, leaving
+141 valid tasks; the first 40 are this pilot. The image's pass@k *reporting*
+line raises a TypeError for this subset; only that reporting block was
+patched. Each test's raw `pass|fail|timeout` statuses are untouched and
+pass@1 is computed directly from them.
+
+Raw statuses are under
+`bigcode_dev/eval40/{none,emender,emender_marker,bm25,irrelevant}/samples_eval_results.json`
+and `bigcode_dev/eval40_lib/{emender_lib,bm25_lib}/`. The execution
+environment does not use the host network or host Python; the image and task
+file hashes are recorded in `receipt_real_benchmarks.json`.
 
 ## What changes in the product experiments
 
