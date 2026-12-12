@@ -55,15 +55,38 @@ def build(source_path: str, container: str, xsa: str, out_dir: str, *,
           block_before: int = 256, block_after: int = 128,
           k: int = 64, candidates: int = 20000, seed: int = 104729,
           min_depth: int = 512, max_blocks: int = 6,
-          client_jobs: int = 2) -> dict:
+          client_jobs: int = 2, only_split: str | None = None) -> dict:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     rng = random.Random(seed)
     source = SourceMap(source_path)
     docs = DocMap(xsa, container)
-    serve = MemServeV2(xsa, container, jobs=client_jobs, min_len=8, k=k,
-                       rungs=(), with_docs=True, lf_budget=128,
-                       timeout=30.0)
+    def start_serve():
+        return MemServeV2(xsa, container, jobs=client_jobs, min_len=12,
+                          k=k, rungs=(), with_docs=True, lf_budget=32,
+                          timeout=8.0)
+
+    serve = start_serve()
+
+    def safe_query(payload):
+        """A slow/pathological query must not desynchronise the frame stream.
+
+        The server cannot cancel a request already in flight. On any timeout
+        or frame error we discard the session, start a fresh one, and reject
+        the item; continuing on a stale stream would attribute one query's
+        positions to the next item.
+        """
+        nonlocal serve
+        try:
+            return serve.query(payload)
+        except Exception:
+            counts["restarts"] = counts.get("restarts", 0) + 1
+            try:
+                serve.close()
+            except Exception:
+                pass
+            serve = start_serve()
+            return None
     items, control_items = [], []
     counts = {"candidates": 0, "short": 0, "no_retrieval": 0,
               "no_same_split_block": 0, "positive": 0, "control": 0,
@@ -79,6 +102,9 @@ def build(source_path: str, container: str, xsa: str, out_dir: str, *,
         counts["loc_probes"] += len(pos0)
         for off, loc in zip(pos0, loc0):
             counts["candidates"] += 1
+            if only_split is not None and split_of_doc(loc.docid) != only_split:
+                counts["other_split"] = counts.get("other_split", 0) + 1
+                continue
             if loc.depth < min_depth:
                 counts["short"] += 1
                 continue
@@ -107,12 +133,13 @@ def build(source_path: str, container: str, xsa: str, out_dir: str, *,
             if len(suffix.strip()) < 8:
                 counts["short"] += 1
                 continue
-            try:
-                m = serve.query(suffix)
-            except Exception:
-                counts["no_retrieval"] += 1
+            # A string of one repeated byte can have tens of millions of
+            # occurrences and produce no useful match-local evidence.
+            if len(set(suffix)) < 5:
+                counts["short"] += 1
                 continue
-            if not m["positions"]:
+            m = safe_query(suffix)
+            if m is None or not m["positions"]:
                 counts["no_retrieval"] += 1
                 continue
             src_doc = loc.docid
@@ -200,7 +227,9 @@ def build(source_path: str, container: str, xsa: str, out_dir: str, *,
                         "block_before": block_before,
                         "block_after": block_after,
                         "suffix_choices": list(suffix_choices),
-                        "k": k, "seed": seed, "counts": counts}}
+                        "k": k, "seed": seed,
+                        "only_split": only_split,
+                        "counts": counts}}
     (out / "retrieval.json").write_text(json.dumps(payload))
     (out / "receipt.json").write_text(json.dumps(
         {"positive": len(items), "control": len(control_items),
@@ -228,10 +257,11 @@ if __name__ == "__main__":
     ap.add_argument("--suffixes", default="16,24,32,48")
     ap.add_argument("--seed", type=int, default=104729)
     ap.add_argument("--jobs", type=int, default=2)
+    ap.add_argument("--only-split", choices=("train", "dev", "test"), default=None)
     args = ap.parse_args()
     build(args.source, args.container, args.xsa, args.out,
           n_positive=args.positive, n_control=args.control,
           candidates=args.candidates, seed=args.seed,
           target_bytes=args.target_bytes,
           suffix_choices=tuple(int(x) for x in args.suffixes.split(",")),
-          client_jobs=args.jobs)
+          client_jobs=args.jobs, only_split=args.only_split)

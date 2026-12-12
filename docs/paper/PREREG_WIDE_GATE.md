@@ -34,7 +34,21 @@ the same query shape with the target demonstrably absent, and requires
 
 The pilot uses 8-byte targets. The raw yield at 16 bytes was 13/3,000 random
 positions, so the mining receipt is reported with the result; scarcity is not
-hidden. The test split is read once per final configuration.
+hidden. Mining used four detached workers; test-only shards were added (with
+a restart-safe client and shorter-suffix policy excluded after a timeout
+incident) until the held-out split had 408 positives / 764 controls. Merged
+data are 2,257 positives / 1,620 controls: train 1,719/709, dev 130/147,
+test 408/764. Every split's target and block documents are exactly disjoint.
+
+The test read is the same 600-item stratified sample for every configuration
+(208 positive / 392 control; deterministic selection), plus the same 150
+hard compose guardrail items.
+
+For `span` items two exact rates are reported before unblinding: strict full
+output equality, and prefix-exact (the requested span is emitted, then the
+model may drift). The latter is analogous to the established numeric-answer
+extraction and prevents a correct answer followed by drift from being scored
+as wrong.
 
 ## Arms
 

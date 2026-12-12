@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import random
 import re
 import time
 from pathlib import Path
@@ -87,7 +88,8 @@ def build_items(data: dict) -> tuple[list[dict], list[dict], list[dict]]:
         rec = {"id": ctl["id"], "kind": ctl["kind"], "mode": ctl.get("mode"),
                "blocks": ctl["blocks"], "query": ctl["query"],
                "target": f" {ABSTAIN}", "is_control": True, "group": "control"}
-        {"train": train, "dev": dev, "test": test}[split_of(ctl["id"])].append(rec)
+        cdest = ctl.get("split") or split_of(ctl["id"])
+        {"train": train, "dev": dev, "test": test}[cdest].append(rec)
     return train, dev, test
 
 
@@ -255,11 +257,13 @@ def main():
     ap.add_argument("--content-only", action="store_true")
     ap.add_argument("--prefill-only", action="store_true")
     ap.add_argument("--gate-width", type=int, default=1)
+    ap.add_argument("--block-max-tokens", type=int, default=1024)
     ap.add_argument("--lora", action="store_true")
     ap.add_argument("--lora-r", type=int, default=16)
     ap.add_argument("--lora-alpha", type=float, default=32.0)
     ap.add_argument("--lora-targets", choices=("attn", "all"), default="attn")
-    ap.add_argument("--train-arm", choices=("a3", "prompt"), default="a3")
+    ap.add_argument("--train-arm", choices=("a3", "prompt", "both"),
+                    default="a3")
     ap.add_argument("--grad-checkpoint", action="store_true")
     ap.add_argument("--balance",
                     choices=("none", "class", "posonly"), default="class")
@@ -298,7 +302,8 @@ def main():
     else:
         cfg = A3Config(host_path=args.host, device=args.device,
                        dtype="bfloat16", target_layers=layers,
-                       num_heads=args.num_heads, gate_width=args.gate_width)
+                       num_heads=args.num_heads, gate_width=args.gate_width,
+                       block_max_tokens=args.block_max_tokens)
         model, tok = load_host(cfg)
 
     host = InjectedHost(model, cfg)
@@ -344,10 +349,10 @@ def main():
     step = 0
     for epoch in range(args.epochs):
         for item_idx, item in enumerate(train):
-            # "both" alternates delivery per epoch: every item is seen through
-            # the prompt and through the hook, and the two paths share the same
-            # target. This teaches hook equivalence without making the hook the
-            # only way the task is ever presented.
+            # "both" alternates delivery by epoch and item parity, so every
+            # item sees the prompt and the hook across two epochs while both
+            # paths share the same target. This teaches hook equivalence
+            # without making the hook the only way the task is presented.
             use_prompt = args.train_arm == "prompt" or (
                 args.train_arm == "both" and (epoch + item_idx) % 2 == 0)
             if use_prompt:
@@ -392,6 +397,8 @@ def main():
             # prefix would silently evaluate only one class.
             pos = [i for i in test if not i["is_control"]]
             ctl = [i for i in test if i["is_control"]]
+            random.Random(0).shuffle(pos)
+            random.Random(1).shuffle(ctl)
             n_pos = min(len(pos), args.max_test * len(pos) // max(1, len(test)))
             n_ctl = min(len(ctl), args.max_test - n_pos)
             eval_items = pos[:n_pos] + ctl[:n_ctl]

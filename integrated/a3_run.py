@@ -28,7 +28,10 @@ class A3Config:
     dtype: str = "bfloat16"
     target_layers: tuple[int, ...] = (20, 24, 28)
     num_heads: int = 8
-    block_max_tokens: int = 384
+    # Six match-local blocks can exceed 384 tokens. Truncating the memory
+    # while the prompt arm sees everything is a silent evidence advantage for
+    # the prompt arm (and would have invalidated a G1/G2 comparison).
+    block_max_tokens: int = 1024
     gate_width: int = 1
 
 
