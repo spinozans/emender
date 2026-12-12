@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 
 from .blocks import SourceMap
-from .docs import DocMap
+from .docs import DocBounds, DocMap
 from .xsa_v2 import MemServeV2
 
 
@@ -64,12 +64,13 @@ def build(source_path: str, container: str, xsa: str, out_dir: str, *,
           k: int = 64, candidates: int = 20000, seed: int = 104729,
           min_depth: int = 512, max_blocks: int = 6,
           client_jobs: int = 2, only_split: str | None = None,
-          role_modulus: int = 5) -> dict:
+          role_modulus: int = 5,
+          seps_path: str = "/mnt/nvme2n1/erikg/pilemap100/seps.bin") -> dict:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     rng = random.Random(seed)
     source = SourceMap(source_path)
-    docs = DocMap(xsa, container)
+    bounds = DocBounds(seps_path, len(source))
     def start_serve():
         return MemServeV2(xsa, container, jobs=client_jobs, min_len=12,
                           k=k, rungs=(), with_docs=True, lf_budget=32,
@@ -107,11 +108,13 @@ def build(source_path: str, container: str, xsa: str, out_dir: str, *,
         batch = min(128, budget)
         budget -= batch
         pos0 = sorted(rng.randrange(0, len(source)) for _ in range(batch))
-        loc0 = docs.probe(pos0)
-        counts["loc_probes"] += len(pos0)
-        for off, loc in zip(pos0, loc0):
+        for off in pos0:
             counts["candidates"] += 1
-            src_doc = loc.docid
+            try:
+                src_doc = bounds.doc_of(off)
+            except ValueError:
+                counts["short"] += 1
+                continue
             if doc_role(src_doc, role_modulus) != 0:
                 counts["source_is_memory_role"] = counts.get(
                     "source_is_memory_role", 0) + 1
@@ -119,11 +122,12 @@ def build(source_path: str, container: str, xsa: str, out_dir: str, *,
             if only_split is not None and split_of_doc(src_doc) != only_split:
                 counts["other_split"] = counts.get("other_split", 0) + 1
                 continue
-            if loc.depth < min_depth:
+            doc_start, doc_end = bounds.start(src_doc), bounds.end(src_doc)
+            if doc_end - doc_start < min_depth:
                 counts["short"] += 1
                 continue
-            lo = loc.start + 64
-            hi = loc.start + loc.depth - (query_bytes + target_bytes) - 8
+            lo = doc_start + 64
+            hi = doc_end - (query_bytes + target_bytes) - 8
             if hi <= lo:
                 counts["short"] += 1
                 continue
@@ -171,12 +175,12 @@ def build(source_path: str, container: str, xsa: str, out_dir: str, *,
             if not cands:
                 counts["no_eligible_memory_block"] += 1
                 continue
-            loc_list = docs.probe([p for p, _ in cands])
-            counts["loc_probes"] += len(cands)
             blocks, positives = [], []
-            for (p, d), bloc in zip(cands, loc_list):
-                start = max(bloc.start, p - block_before)
-                end = min(bloc.start + bloc.depth, p + block_after)
+            for p, d in cands:
+                d = int(d)
+                dstart, dend = bounds.start(d), bounds.end(d)
+                start = max(dstart, p - block_before)
+                end = min(dend, p + block_after)
                 if end <= start:
                     continue
                 data = source.slice(start, end)
@@ -187,9 +191,11 @@ def build(source_path: str, container: str, xsa: str, out_dir: str, *,
                        "text": text}
                 blocks.append(row)
                 # xsa positions are the START of the matched suffix. The
-                # evidence is the continuation at the match boundary.
-                if source.slice(p + suffix_len,
-                                p + suffix_len + len(target)) == target:
+                # evidence is the continuation at the match boundary and it
+                # must fit inside the same document.
+                if (p + suffix_len + len(target) <= dend
+                        and source.slice(p + suffix_len,
+                                         p + suffix_len + len(target)) == target):
                     positives.append(row)
             if not positives:
                 if len(control_items) >= n_control:
@@ -250,6 +256,7 @@ def build(source_path: str, container: str, xsa: str, out_dir: str, *,
                         "k": k, "seed": seed,
                         "only_split": only_split,
                         "role_modulus": role_modulus,
+                        "seps": seps_path,
                         "alignment": "target at match_start + suffix_len",
                         "counts": counts}}
     (out / "retrieval.json").write_text(json.dumps(payload))
@@ -279,6 +286,8 @@ if __name__ == "__main__":
     ap.add_argument("--suffixes", default="16,24,32,48")
     ap.add_argument("--seed", type=int, default=104729)
     ap.add_argument("--jobs", type=int, default=2)
+    ap.add_argument("--seps",
+                    default="/mnt/nvme2n1/erikg/pilemap100/seps.bin")
     ap.add_argument("--only-split", choices=("train", "dev", "test"), default=None)
     args = ap.parse_args()
     build(args.source, args.container, args.xsa, args.out,
@@ -286,4 +295,5 @@ if __name__ == "__main__":
           candidates=args.candidates, seed=args.seed,
           target_bytes=args.target_bytes,
           suffix_choices=tuple(int(x) for x in args.suffixes.split(",")),
-          client_jobs=args.jobs, only_split=args.only_split)
+          client_jobs=args.jobs, only_split=args.only_split,
+          seps_path=args.seps)

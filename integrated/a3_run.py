@@ -34,6 +34,7 @@ class A3Config:
     block_max_tokens: int = 1024
     gate_width: int = 1
     task_instruction: str = ""
+    chat_template: bool = False
 
 
 @dataclass

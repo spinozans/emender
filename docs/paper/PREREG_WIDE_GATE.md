@@ -90,3 +90,36 @@ Both arms are evaluated in both delivery modes, plus a no-memory floor.
   the problem; stop and repair before further training.
 - Any position/emission claim must be paired with raw generation inspection.
   A rate without inspected tokens is not quoted.
+
+## Amendment A2 (final before G1/G2): controlled consensus labels
+
+The raw-source continuation fixture was abandoned after an instructed-ceiling
+check (prompt 0.2115 vs no-memory 0.2067) and a document-boundary audit.
+`docstarts probe` gives `(start, offset_in_doc)`, not a document length; the
+XSEP map (`/mnt/nvme2n1/erikg/pilemap100/seps.bin`) is the authority for the
+true end, excluding framing bytes. `integrated.docs.DocBounds` now validates
+against `docstarts probe` (1,606,585 documents in the 10 GB head) and has a
+synthetic separator/head-cut regression test.
+
+The final task is **evidence-consensus emission** over real index matches:
+
+* query suffix and candidate positions come from the real `c10g-k6` index;
+* each block is clipped to its true XSEP document range and contains a
+  `<MATCH_END>` marker at `match_start + suffix_len`;
+* if all matched memory-pool continuations are identical, the label is that
+  exact 8-byte continuation; otherwise the label is `ABSTAIN`;
+* every item has exactly six blocks: consensus witnesses (repeated) or every
+  conflicting continuation plus repeats. Block count therefore carries no
+  class information;
+* query documents are split 70/15/15 and are target-role-isolated from the
+  shared memory-role pool. The same memory distribution is used in all splits.
+
+This is explicitly **not natural-source continuation or composition**. It is
+a controlled integration/emission test whose labels are computable from the
+provided evidence. A follow-up must restore natural retrieval-composed
+answers before claiming C5.
+
+Metrics are strict and prefix-exact emission, control abstention, NLL,
+first-content-token bits, raw generations, and the compose guardrail in both
+raw and chat interfaces. `correct_prefix` is the primary emission metric
+because strict equality counts a correct span followed by drift as wrong.

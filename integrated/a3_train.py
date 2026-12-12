@@ -27,10 +27,10 @@ from .a3_run import (A3Config, InjectedHost, encode_memory, load_host)
 
 ABSTAIN = "ABSTAIN"
 SPAN_INSTRUCTION = (
-    "Task: the context ends at an exact match boundary. Using the reference "
-    "passages, output the short continuation (at most 8 bytes) that follows "
-    "the matched span. If no passage continues the match, output ABSTAIN. "
-    "Output only the continuation or ABSTAIN."
+    "Task: the reference passages contain a <MATCH_END> marker after a matched "
+    "span. If the passages agree on the short continuation (at most 8 bytes) "
+    "after the marker, output that continuation. If there is no marker or the "
+    "passages disagree, output ABSTAIN. Output only the continuation or ABSTAIN."
 )
 
 
@@ -72,9 +72,18 @@ def answer_of(gen: str, kind: str) -> str:
     return toks[0] if toks else ""
 
 
+def encode_prompt(tok, prompt: str, cfg: A3Config | None):
+    if cfg is not None and getattr(cfg, "chat_template", False):
+        text = tok.apply_chat_template(
+            [{"role": "user", "content": prompt}],
+            tokenize=False, add_generation_prompt=True, enable_thinking=False)
+        return tok(text, return_tensors="pt", add_special_tokens=False)
+    return tok(prompt, return_tensors="pt", add_special_tokens=False)
+
+
 def encode_pair(tok, prompt: str, target: str, device: str,
-                content_only: bool = False):
-    p = tok(prompt, return_tensors="pt", add_special_tokens=False)["input_ids"]
+                content_only: bool = False, cfg: A3Config | None = None):
+    p = encode_prompt(tok, prompt, cfg)["input_ids"]
     t = tok(target, return_tensors="pt", add_special_tokens=False)["input_ids"]
     ids = torch.cat([p, t], dim=1).to(device)
     labels = ids.clone()
@@ -123,7 +132,7 @@ def evaluate_nll(host, tok, items: list[dict], cfg: A3Config, *, arm: str) -> li
         else:
             host.set_memory(None)
         ids, labels = encode_pair(tok, prompt, item["target"], cfg.device,
-                                  content_only=False)
+                                  content_only=False, cfg=cfg)
         with torch.no_grad():
             loss = host(input_ids=ids, labels=labels).loss
         host.set_memory(None)
@@ -150,8 +159,7 @@ def first_token_bits(host, tok, items: list[dict], cfg: A3Config, *,
             host.set_memory(encode_memory(host.model, tok, item["blocks"], cfg))
         else:
             host.set_memory(None)
-        p_ids = tok(prompt, return_tensors="pt",
-                    add_special_tokens=False)["input_ids"].to(cfg.device)
+        p_ids = encode_prompt(tok, prompt, cfg)["input_ids"].to(cfg.device)
         t_ids = tok(item["target"], return_tensors="pt",
                     add_special_tokens=False)["input_ids"]
         if t_ids.numel() == 0:
@@ -189,7 +197,7 @@ def evaluate(host, tok, items: list[dict], cfg: A3Config, *, arm: str,
             host.set_memory(encode_memory(host.model, tok, item["blocks"], cfg))
         else:
             host.set_memory(None)
-        enc = tok(prompt, return_tensors="pt", add_special_tokens=False).to(cfg.device)
+        enc = encode_prompt(tok, prompt, cfg).to(cfg.device)
         host.model.config.use_cache = True
         if arm == "a3" and getattr(host, "_prefill_len", None) is not None:
             host.set_prefill_only(int(enc["input_ids"].shape[1]))
@@ -208,11 +216,14 @@ def evaluate(host, tok, items: list[dict], cfg: A3Config, *, arm: str,
         else:
             ok = (not abstained) and (answer_of(gen, item["kind"])
                                       == item["target"].strip())
+        prefix_ok = bool(ok)
+        if not item["is_control"] and item["kind"] == "span":
+            prefix_ok = gen.strip().startswith(item["target"].strip())
         rows.append({"id": item["id"], "arm": arm, "group": item["group"],
                      "kind": item["kind"], "is_control": item["is_control"],
                      "expected": item["target"].strip(),
                      "generated": gen[:120], "abstained": abstained,
-                     "correct": bool(ok)})
+                     "correct": bool(ok), "correct_prefix": prefix_ok})
     return rows
 
 
@@ -229,13 +240,16 @@ def summarise(rows: list[dict]) -> dict:
 
 def _summarise_arm(rows: list[dict]) -> dict:
     out = {}
-    for group in ("compose", "select", "optional", "absent", "control"):
+    for group in ("compose", "select", "consensus", "optional", "absent",
+                  "control"):
         sub = [r for r in rows if r["group"] == group]
         if not sub:
             continue
         out[group] = {
             "n": len(sub),
             "correct_rate": sum(r["correct"] for r in sub) / len(sub),
+            "prefix_correct_rate": sum(
+                r.get("correct_prefix", r["correct"]) for r in sub) / len(sub),
             "abstain_rate": sum(r["abstained"] for r in sub) / len(sub),
             "hallucinated_rate": (sum(1 for r in sub
                                       if not r["abstained"] and not r["correct"])
@@ -270,6 +284,7 @@ def main():
     ap.add_argument("--eval-arms", default="a3,prompt")
     ap.add_argument("--compose-eval", default="")
     ap.add_argument("--task-instruction", action="store_true")
+    ap.add_argument("--chat-template", action="store_true")
     ap.add_argument("--eval-mode", choices=("gen", "nll", "both"), default="gen")
     ap.add_argument("--content-only", action="store_true")
     ap.add_argument("--prefill-only", action="store_true")
@@ -326,6 +341,9 @@ def main():
     if args.task_instruction:
         cfg.task_instruction = SPAN_INSTRUCTION
         print("[a3] explicit span instruction enabled", flush=True)
+    if args.chat_template:
+        cfg.chat_template = True
+        print("[a3] chat template with thinking disabled", flush=True)
     host = InjectedHost(model, cfg)
     if args.prefill_only:
         print("[a3] prefill-only injection enabled", flush=True)
@@ -382,7 +400,7 @@ def main():
                 prompt = build_prompt(item, "a3", cfg)
                 host.set_memory(encode_memory(host.model, tok, item["blocks"], cfg))
             ids, labels = encode_pair(tok, prompt, item["target"],
-                                      cfg.device, args.content_only)
+                                      cfg.device, args.content_only, cfg=cfg)
             raw = host(input_ids=ids, labels=labels).loss
             w = w_ctl if item["is_control"] else w_pos
             loss = raw * w
@@ -469,11 +487,12 @@ def main():
         eval_c = hard[:150]
         crows = []
         saved_instruction = getattr(cfg, "task_instruction", "")
+        saved_chat = getattr(cfg, "chat_template", False)
         cfg.task_instruction = ""
+        cfg.chat_template = False
         for arm in ("a3", "prompt"):
             crows.extend(evaluate(host, tok, eval_c, cfg, arm=arm,
                                   max_new=12))
-        cfg.task_instruction = saved_instruction
         csummary = summarise(crows)
         for r in crows:
             r["compose_guardrail"] = True
@@ -483,6 +502,27 @@ def main():
         (out_path.parent / f"compose_summary_{out_path.stem}.json").write_text(
             json.dumps(csummary, indent=2))
         print("COMPOSE_GUARDRAIL", json.dumps(csummary, indent=2), flush=True)
+        if saved_chat:
+            # Chat-trained arms get a second guardrail in the interface they
+            # were trained with; its reference is the frozen chat baseline,
+            # not the raw-prompt 0.820.
+            cfg.chat_template = True
+            chat_rows = []
+            for arm in ("a3", "prompt"):
+                chat_rows.extend(evaluate(host, tok, eval_c, cfg, arm=arm,
+                                          max_new=12))
+            chat_summary = summarise(chat_rows)
+            with (out_path.parent /
+                  f"compose_chat_{out_path.stem}.jsonl").open("w") as fh:
+                for r in chat_rows:
+                    fh.write(json.dumps(r) + "\n")
+            (out_path.parent /
+             f"compose_chat_summary_{out_path.stem}.json").write_text(
+                json.dumps(chat_summary, indent=2))
+            print("COMPOSE_CHAT_GUARDRAIL",
+                  json.dumps(chat_summary, indent=2), flush=True)
+        cfg.task_instruction = saved_instruction
+        cfg.chat_template = saved_chat
 
 
 if __name__ == "__main__":
