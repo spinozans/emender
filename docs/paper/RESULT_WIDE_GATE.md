@@ -1,6 +1,11 @@
 # Result: whole-model LoRA can use prompt evidence; the wide cross-attention
 # gate does not earn its place
 
+> **Scope correction.** This 8-byte consensus task is a mechanism probe only.
+> It is not useful generation and is not evidence that Emender can write,
+> code, research, or compose natural answers. The real-task track is in
+> `REAL_BENCHMARKS.md`; do not quote this file as task-level value.
+
 Date: 2026-12-12. Host: Qwen3-8B (development host), bf16, thinking disabled
 through the chat template. Claim row: **controlled evidence-consensus
 emission**. This is not natural multi-block composition and must not be
