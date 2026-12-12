@@ -131,6 +131,35 @@ English prompt). Because prefill hidden states are what the KV cache stores,
 the adapter is not nudging logits: it is **corrupting the host's internal state**,
 and the corruption persists into decoding.
 
+## Amendment A6: PAIRED control reverses the result — frozen host composes at 0.820
+
+The single most important correction in this lane, and it was caught only by
+running the comparator on *identical items* instead of across fixtures.
+
+Paired on the same 150 hard-composition test items:
+
+| configuration | exact match |
+|---|---:|
+| **frozen host, blocks in the prompt** | **0.820** (123/150) |
+| LoRA-trained host on 6,000 items, blocks in the prompt | 0.313 (47/150) |
+| trained host + trained memory channel | 0.000 |
+
+Discordant pairs versus frozen: **8 trained-only wins, 84 frozen-only losses.**
+
+Consequences, in order of importance:
+
+1. **The frozen 8B composes hard multi-block derivations well when the evidence
+   is in context: 0.820.** The earlier 0.220 was measured on a different fixture
+   and is not comparable; treating the two as a before/after was the mistake.
+2. **Naive LoRA on 6k synthetic items destroys the skill** (0.820 -> 0.313, 84
+   losses vs 8 wins). Training the host is not a free win; on this data it is a
+   large regression.
+3. **The learned cross-attention channel delivers 0.000** where prompt delivery
+   delivers 0.820 for the same bytes. The channel, not the frozen premise, is
+   the wall for composition.
+4. Therefore the winning configuration for composition is exactly the one the
+   product already uses: **frozen host + evidence delivered in context.**
+
 ## Amendment A5: the boundary claim is WITHDRAWN (data starvation)
 
 The A4 boundary statement above is withdrawn. Its cause was found in the LoRA
