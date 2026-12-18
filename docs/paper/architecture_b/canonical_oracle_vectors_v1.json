@@ -1,0 +1,840 @@
+{
+  "schema": "emender-architecture-b-canonical-oracle-vectors-v1",
+  "gate_id": "ARCH-B-DESIGN-V1",
+  "scope": "design-only canonical vectors for token-space view parity against frozen Tier-2 oracle; no new runtime gate",
+  "frozen_sources": {
+    "tier2_query_eval_report": {
+      "path": "/mnt/nvme2n1/erikg/emend/natural-lora-v1/wave0/byte_native_dev1/tier2_query_eval/tier2_query_eval_report.json",
+      "sha256": "9f0f1a0e8902b50eb1ef7c8e11ce492a938c2d5c57da8a805ab974fdef787884"
+    },
+    "a10_pattern_oracle_jsonl": {
+      "path": "/mnt/nvme2n1/erikg/emend/natural-lora-v1/wave0/byte_native_dev1/tier2_query_eval/a10_pattern_oracle.jsonl",
+      "sha256": "df3aacd2b5b815f5bdaa6275f80dae4e4398f015c5218334cd3171d4ab1413f0"
+    },
+    "a3_tier1_join_validation": {
+      "path": "/mnt/nvme2n1/erikg/emend/natural-lora-v1/wave0/byte_native_dev1/tokenizer_sidecar_a3/tier1_join_acceptance/A3_tier1_join_validation.json",
+      "sha256": "5d3526caaeaff79a2bad749922d2a344e165057795b216cb9ac1bb6cc00223e1"
+    },
+    "a10_tier1_join_refusals": {
+      "path": "/mnt/nvme2n1/erikg/emend/natural-lora-v1/wave0/byte_native_dev1/tokenizer_sidecar_a10/tier1_join_acceptance/A10_tier1_join_refusals.json",
+      "sha256": "45ca56042f1ac2496a86acfc299e4a3ad1b6baaf973bc83b4c88d3fbc636cb46"
+    },
+    "a3_tier2_manifest": {
+      "path": "/mnt/nvme2n1/erikg/emend/natural-lora-v1/wave0/byte_native_dev1/tier2_a3_reference/manifest.json",
+      "sha256": "9f36f27a27cfa08fb4b8e4df562fb7273dfa9b205a4938816dedc3cc30cb53a7"
+    },
+    "a10_tier2_manifest": {
+      "path": "/mnt/nvme2n1/erikg/emend/natural-lora-v1/wave0/byte_native_dev1/tier2_a10_reference/manifest.json",
+      "sha256": "1da7abfcc10f21796b3598dd651bc32b58745523147b6c89990bbcf6ff05dac7"
+    },
+    "a3_tier1_manifest": {
+      "path": "/mnt/nvme2n1/erikg/emend/natural-lora-v1/wave0/byte_native_dev1/tokenizer_sidecar_a3/manifest.json",
+      "sha256": "db74eee6296bc7511d753141bee117252dedc2837c68e129fe9be6dba1a8e5ec"
+    },
+    "a10_tier1_manifest": {
+      "path": "/mnt/nvme2n1/erikg/emend/natural-lora-v1/wave0/byte_native_dev1/tokenizer_sidecar_a10/manifest.json",
+      "sha256": "15cf7a5c5df4cb91af4180360f2be2d3cf5c9fd7333366fc330c1fea3f726534"
+    }
+  },
+  "protocol_notes": [
+    "Patterns are token-ID contexts; token-space view must map exact token bytes through the bound tokenizer sidecar and require start+end token-boundary alignment.",
+    "Expected raw support/histograms include SEP count 100278; TERM 100279 must never appear.",
+    "content_support is derived by explicit content_token_split_sep accounting: pop SEP count, sum remaining content counts; SEP is never redistributed.",
+    "Per-shard support is recorded for multi-shard oracle comparison but Architecture B has one canonical xsa container; global support/histogram/status is the required comparison.",
+    "Boundary/refusal cases are part of Tier-1 contract parity, not Tier-2 token histogram parity."
+  ],
+  "a3_token_vectors": [
+    {
+      "pattern": [
+        100257
+      ],
+      "expected_status": "OFF_CORPUS",
+      "expected_raw_support": 0,
+      "sep_count": 0,
+      "content_support": 0,
+      "next_symbol_histogram_raw": {},
+      "per_shard": [
+        {
+          "bwt_hi": 0,
+          "bwt_lo": 0,
+          "chi_entry": null,
+          "next_symbol_histogram": {},
+          "shard_id": 0,
+          "support": 0
+        }
+      ],
+      "match_reference": true,
+      "source": "A3 accepted query eval report sample index 2"
+    },
+    {
+      "pattern": [
+        2,
+        362,
+        26038
+      ],
+      "expected_status": "FORCED",
+      "expected_raw_support": 1,
+      "sep_count": 0,
+      "content_support": 1,
+      "next_symbol_histogram_raw": {
+        "5603": 1
+      },
+      "per_shard": [
+        {
+          "bwt_hi": 684658,
+          "bwt_lo": 684657,
+          "chi_entry": null,
+          "next_symbol_histogram": {
+            "5603": 1
+          },
+          "shard_id": 0,
+          "support": 1
+        }
+      ],
+      "match_reference": true,
+      "source": "A3 accepted query eval report sample index 5"
+    },
+    {
+      "pattern": [
+        2,
+        2672,
+        1413
+      ],
+      "expected_status": "FORK",
+      "expected_raw_support": 6,
+      "sep_count": 0,
+      "content_support": 6,
+      "next_symbol_histogram_raw": {
+        "3791": 1,
+        "15592": 3,
+        "17747": 1,
+        "77349": 1
+      },
+      "per_shard": [
+        {
+          "bwt_hi": 343887,
+          "bwt_lo": 343881,
+          "chi_entry": {
+            "bwt_hi": 343887,
+            "bwt_lo": 343881,
+            "child_count": 4,
+            "context_len": 3,
+            "flags": 2
+          },
+          "next_symbol_histogram": {
+            "3791": 1,
+            "15592": 3,
+            "17747": 1,
+            "77349": 1
+          },
+          "shard_id": 0,
+          "support": 6
+        }
+      ],
+      "match_reference": true,
+      "source": "A3 accepted query eval report sample index 6"
+    },
+    {
+      "pattern": [
+        2,
+        3277,
+        3021
+      ],
+      "expected_status": "FORCED",
+      "expected_raw_support": 1,
+      "sep_count": 0,
+      "content_support": 1,
+      "next_symbol_histogram_raw": {
+        "9221": 1
+      },
+      "per_shard": [
+        {
+          "bwt_hi": 410816,
+          "bwt_lo": 410815,
+          "chi_entry": null,
+          "next_symbol_histogram": {
+            "9221": 1
+          },
+          "shard_id": 0,
+          "support": 1
+        }
+      ],
+      "match_reference": true,
+      "source": "A3 accepted query eval report sample index 7"
+    },
+    {
+      "pattern": [
+        1884,
+        315,
+        279
+      ],
+      "expected_status": "FORK",
+      "expected_raw_support": 7,
+      "sep_count": 0,
+      "content_support": 7,
+      "next_symbol_histogram_raw": {
+        "312": 1,
+        "3160": 1,
+        "4113": 1,
+        "12593": 1,
+        "16940": 1,
+        "26954": 1,
+        "40269": 1
+      },
+      "per_shard": [
+        {
+          "bwt_hi": 135430,
+          "bwt_lo": 135423,
+          "chi_entry": {
+            "bwt_hi": 135430,
+            "bwt_lo": 135423,
+            "child_count": 7,
+            "context_len": 3,
+            "flags": 2
+          },
+          "next_symbol_histogram": {
+            "312": 1,
+            "3160": 1,
+            "4113": 1,
+            "12593": 1,
+            "16940": 1,
+            "26954": 1,
+            "40269": 1
+          },
+          "shard_id": 0,
+          "support": 7
+        }
+      ],
+      "match_reference": true,
+      "source": "A3 accepted query eval report sample index 8"
+    },
+    {
+      "pattern": [
+        2,
+        362,
+        26038,
+        5603
+      ],
+      "expected_status": "FORCED",
+      "expected_raw_support": 1,
+      "sep_count": 0,
+      "content_support": 1,
+      "next_symbol_histogram_raw": {
+        "311": 1
+      },
+      "per_shard": [
+        {
+          "bwt_hi": 476836,
+          "bwt_lo": 476835,
+          "chi_entry": null,
+          "next_symbol_histogram": {
+            "311": 1
+          },
+          "shard_id": 0,
+          "support": 1
+        }
+      ],
+      "match_reference": true,
+      "source": "A3 accepted query eval report sample index 9"
+    },
+    {
+      "pattern": [
+        99999,
+        99998,
+        99997,
+        99996
+      ],
+      "expected_status": "OFF_CORPUS",
+      "expected_raw_support": 0,
+      "sep_count": 0,
+      "content_support": 0,
+      "next_symbol_histogram_raw": {},
+      "per_shard": [
+        {
+          "bwt_hi": 0,
+          "bwt_lo": 0,
+          "chi_entry": null,
+          "next_symbol_histogram": {},
+          "shard_id": 0,
+          "support": 0
+        }
+      ],
+      "match_reference": true,
+      "source": "A3 accepted query eval report sample index 11"
+    },
+    {
+      "pattern": [
+        2,
+        362,
+        26038,
+        5603,
+        311
+      ],
+      "expected_status": "FORCED",
+      "expected_raw_support": 1,
+      "sep_count": 0,
+      "content_support": 1,
+      "next_symbol_histogram_raw": {
+        "279": 1
+      },
+      "per_shard": [
+        {
+          "bwt_hi": 168161,
+          "bwt_lo": 168160,
+          "chi_entry": null,
+          "next_symbol_histogram": {
+            "279": 1
+          },
+          "shard_id": 0,
+          "support": 1
+        }
+      ],
+      "match_reference": true,
+      "source": "A3 accepted query eval report sample index 13"
+    },
+    {
+      "pattern": [
+        2,
+        2672,
+        1413,
+        15592,
+        304
+      ],
+      "expected_status": "FORCED",
+      "expected_raw_support": 1,
+      "sep_count": 0,
+      "content_support": 1,
+      "next_symbol_histogram_raw": {
+        "7127": 1
+      },
+      "per_shard": [
+        {
+          "bwt_hi": 161516,
+          "bwt_lo": 161515,
+          "chi_entry": null,
+          "next_symbol_histogram": {
+            "7127": 1
+          },
+          "shard_id": 0,
+          "support": 1
+        }
+      ],
+      "match_reference": true,
+      "source": "A3 accepted query eval report sample index 14"
+    },
+    {
+      "pattern": [
+        2,
+        3639,
+        12838,
+        264,
+        5008
+      ],
+      "expected_status": "FORCED",
+      "expected_raw_support": 1,
+      "sep_count": 0,
+      "content_support": 1,
+      "next_symbol_histogram_raw": {
+        "15281": 1
+      },
+      "per_shard": [
+        {
+          "bwt_hi": 463860,
+          "bwt_lo": 463859,
+          "chi_entry": null,
+          "next_symbol_histogram": {
+            "15281": 1
+          },
+          "shard_id": 0,
+          "support": 1
+        }
+      ],
+      "match_reference": true,
+      "source": "A3 accepted query eval report sample index 16"
+    },
+    {
+      "pattern": [
+        100273,
+        100272,
+        100271,
+        100270,
+        100269
+      ],
+      "expected_status": "OFF_CORPUS",
+      "expected_raw_support": 0,
+      "sep_count": 0,
+      "content_support": 0,
+      "next_symbol_histogram_raw": {},
+      "per_shard": [
+        {
+          "bwt_hi": 0,
+          "bwt_lo": 0,
+          "chi_entry": null,
+          "next_symbol_histogram": {},
+          "shard_id": 0,
+          "support": 0
+        }
+      ],
+      "match_reference": true,
+      "source": "A3 accepted query eval report sample index 18"
+    }
+  ],
+  "a10_token_vectors": [
+    {
+      "pattern": [
+        220,
+        3113,
+        22627
+      ],
+      "expected_status": "FORK",
+      "expected_raw_support": 51,
+      "sep_count": 0,
+      "content_support": 51,
+      "next_symbol_histogram_raw": {
+        "11": 1,
+        "198": 1,
+        "280": 21,
+        "319": 1,
+        "464": 20,
+        "758": 6,
+        "63503": 1
+      },
+      "per_shard_support": [
+        23,
+        23,
+        5
+      ],
+      "sep_next": false,
+      "match_cpp_oracle": true,
+      "source": "A10 accepted query eval / a10_pattern_oracle.jsonl index 0"
+    },
+    {
+      "pattern": [
+        322,
+        24268,
+        9
+      ],
+      "expected_status": "FORCED",
+      "expected_raw_support": 75,
+      "sep_count": 0,
+      "content_support": 75,
+      "next_symbol_histogram_raw": {
+        "8729": 75
+      },
+      "per_shard_support": [
+        28,
+        38,
+        9
+      ],
+      "sep_next": false,
+      "match_cpp_oracle": true,
+      "source": "A10 accepted query eval / a10_pattern_oracle.jsonl index 1"
+    },
+    {
+      "pattern": [
+        369,
+        22923,
+        7106
+      ],
+      "expected_status": "FORK",
+      "expected_raw_support": 9,
+      "sep_count": 0,
+      "content_support": 9,
+      "next_symbol_histogram_raw": {
+        "734": 1,
+        "5820": 8
+      },
+      "per_shard_support": [
+        2,
+        6,
+        1
+      ],
+      "sep_next": false,
+      "match_cpp_oracle": true,
+      "source": "A10 accepted query eval / a10_pattern_oracle.jsonl index 2"
+    },
+    {
+      "pattern": [
+        906,
+        527,
+        2736
+      ],
+      "expected_status": "FORK",
+      "expected_raw_support": 12,
+      "sep_count": 0,
+      "content_support": 12,
+      "next_symbol_histogram_raw": {
+        "304": 2,
+        "3789": 1,
+        "4401": 1,
+        "4885": 1,
+        "9298": 1,
+        "11352": 1,
+        "11411": 1,
+        "12798": 2,
+        "34070": 1,
+        "46927": 1
+      },
+      "per_shard_support": [
+        5,
+        4,
+        3
+      ],
+      "sep_next": false,
+      "match_cpp_oracle": true,
+      "source": "A10 accepted query eval / a10_pattern_oracle.jsonl index 4"
+    },
+    {
+      "pattern": [
+        12,
+        8201,
+        39,
+        13
+      ],
+      "expected_status": "FORK",
+      "expected_raw_support": 9,
+      "sep_count": 2,
+      "content_support": 7,
+      "next_symbol_histogram_raw": {
+        "578": 1,
+        "2684": 1,
+        "4314": 1,
+        "5659": 1,
+        "10541": 1,
+        "22395": 1,
+        "33170": 1,
+        "100278": 2
+      },
+      "per_shard_support": [
+        3,
+        1,
+        5
+      ],
+      "sep_next": true,
+      "match_cpp_oracle": true,
+      "source": "A10 accepted query eval / a10_pattern_oracle.jsonl index 10"
+    },
+    {
+      "pattern": [
+        20,
+        705,
+        13673,
+        7061
+      ],
+      "expected_status": "FORCED",
+      "expected_raw_support": 1,
+      "sep_count": 1,
+      "content_support": 0,
+      "next_symbol_histogram_raw": {
+        "100278": 1
+      },
+      "per_shard_support": [
+        1,
+        0,
+        0
+      ],
+      "sep_next": true,
+      "match_cpp_oracle": true,
+      "source": "A10 accepted query eval / a10_pattern_oracle.jsonl index 11"
+    },
+    {
+      "pattern": [
+        40,
+        2751,
+        264,
+        15508
+      ],
+      "expected_status": "FORCED",
+      "expected_raw_support": 1,
+      "sep_count": 0,
+      "content_support": 1,
+      "next_symbol_histogram_raw": {
+        "709": 1
+      },
+      "per_shard_support": [
+        1,
+        0,
+        0
+      ],
+      "sep_next": false,
+      "match_cpp_oracle": true,
+      "source": "A10 accepted query eval / a10_pattern_oracle.jsonl index 12"
+    },
+    {
+      "pattern": [
+        322,
+        24268,
+        9,
+        8729
+      ],
+      "expected_status": "FORCED",
+      "expected_raw_support": 75,
+      "sep_count": 0,
+      "content_support": 75,
+      "next_symbol_histogram_raw": {
+        "23": 75
+      },
+      "per_shard_support": [
+        28,
+        38,
+        9
+      ],
+      "sep_next": false,
+      "match_cpp_oracle": true,
+      "source": "A10 accepted query eval / a10_pattern_oracle.jsonl index 15"
+    },
+    {
+      "pattern": [
+        369,
+        22923,
+        7106,
+        5820
+      ],
+      "expected_status": "FORK",
+      "expected_raw_support": 8,
+      "sep_count": 0,
+      "content_support": 8,
+      "next_symbol_histogram_raw": {
+        "13": 1,
+        "304": 4,
+        "323": 3
+      },
+      "per_shard_support": [
+        2,
+        5,
+        1
+      ],
+      "sep_next": false,
+      "match_cpp_oracle": true,
+      "source": "A10 accepted query eval / a10_pattern_oracle.jsonl index 16"
+    },
+    {
+      "pattern": [
+        4070,
+        3596,
+        1047,
+        0
+      ],
+      "expected_status": "FORK",
+      "expected_raw_support": 7,
+      "sep_count": 2,
+      "content_support": 5,
+      "next_symbol_histogram_raw": {
+        "362": 1,
+        "1102": 1,
+        "2582": 1,
+        "3639": 1,
+        "15668": 1,
+        "100278": 2
+      },
+      "per_shard_support": [
+        1,
+        4,
+        2
+      ],
+      "sep_next": true,
+      "match_cpp_oracle": true,
+      "source": "A10 accepted query eval / a10_pattern_oracle.jsonl index 20"
+    },
+    {
+      "pattern": [
+        5907,
+        1665,
+        39094,
+        534
+      ],
+      "expected_status": "FORCED",
+      "expected_raw_support": 74,
+      "sep_count": 74,
+      "content_support": 0,
+      "next_symbol_histogram_raw": {
+        "100278": 74
+      },
+      "per_shard_support": [
+        28,
+        37,
+        9
+      ],
+      "sep_next": true,
+      "match_cpp_oracle": true,
+      "source": "A10 accepted query eval / a10_pattern_oracle.jsonl index 21"
+    },
+    {
+      "pattern": [
+        45035,
+        84474,
+        69911,
+        3695
+      ],
+      "expected_status": "FORK",
+      "expected_raw_support": 2,
+      "sep_count": 1,
+      "content_support": 1,
+      "next_symbol_histogram_raw": {
+        "315": 1,
+        "100278": 1
+      },
+      "per_shard_support": [
+        0,
+        1,
+        1
+      ],
+      "sep_next": true,
+      "match_cpp_oracle": true,
+      "source": "A10 accepted query eval / a10_pattern_oracle.jsonl index 24"
+    },
+    {
+      "pattern": [
+        99999,
+        99998,
+        99997,
+        99996
+      ],
+      "expected_status": "OFF_CORPUS",
+      "expected_raw_support": 0,
+      "sep_count": 0,
+      "content_support": 0,
+      "next_symbol_histogram_raw": {},
+      "per_shard_support": [
+        0,
+        0,
+        0
+      ],
+      "sep_next": false,
+      "match_cpp_oracle": true,
+      "source": "A10 accepted query eval / a10_pattern_oracle.jsonl index 25"
+    },
+    {
+      "pattern": [
+        100273,
+        100272,
+        100271,
+        100270,
+        100269
+      ],
+      "expected_status": "OFF_CORPUS",
+      "expected_raw_support": 0,
+      "sep_count": 0,
+      "content_support": 0,
+      "next_symbol_histogram_raw": {},
+      "per_shard_support": [
+        0,
+        0,
+        0
+      ],
+      "sep_next": false,
+      "match_cpp_oracle": true,
+      "source": "A10 accepted query eval / a10_pattern_oracle.jsonl index 41"
+    }
+  ],
+  "boundary_vectors": {
+    "a3_join_validation_probes": {
+      "boundary_doc0_start": {
+        "doc_id": 0,
+        "expected": "BOUNDARY metadata token 2 local 0 global 0",
+        "join": {
+          "doc_token_count": 342,
+          "tier1_status": "BOUNDARY",
+          "token_global_index": 0,
+          "token_id": 2,
+          "token_index_local": 0
+        },
+        "offset": 0
+      },
+      "doc_scoped_last_tail_out_of_range": {
+        "doc_id": 2208,
+        "expected": "OUT_OF_RANGE",
+        "lookup_byte": "OUT_OF_RANGE",
+        "offset": 3956452
+      },
+      "doc_scoped_last_tail_text_len": {
+        "doc_id": 2208,
+        "expected": "DOC_END for document-scoped lookup; OUT_OF_RANGE for sample-row domain",
+        "lookup_boundary": "DOC_END",
+        "lookup_byte": "DOC_END",
+        "offset": 3956451,
+        "sample_row_join": {
+          "tier1_status": "OUT_OF_RANGE"
+        }
+      },
+      "framing_vs_boundary_doc0": {
+        "doc_id": 0,
+        "expected": "FRAMING raw; DOC_END boundary coordinate; sample-row join FRAMING with sentinel tail",
+        "lookup_boundary": "DOC_END",
+        "lookup_byte": "FRAMING",
+        "offset": 1852,
+        "raw_byte": 30,
+        "sample_row_join": {
+          "tier1_status": "FRAMING"
+        }
+      },
+      "interior_doc0_pos2": {
+        "doc_id": 0,
+        "expected": "INTERIOR, no token metadata",
+        "join": {
+          "tier1_status": "INTERIOR"
+        },
+        "offset": 2
+      },
+      "sample_row_end_row_without_docid": {
+        "doc_id": null,
+        "expected": "OUT_OF_RANGE (never DOC_END) + sentinel tail",
+        "join": {
+          "tier1_status": "OUT_OF_RANGE"
+        },
+        "pos": 3956451,
+        "serve_tail_hex": "05000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      }
+    },
+    "a3_join_status_counts": {
+      "BOUNDARY": 2,
+      "FRAMING": 256,
+      "INTERIOR": 3
+    },
+    "a3_join_contexts": 6,
+    "a3_join_samples": 261,
+    "a10_refusal_checks": {
+      "additive_no_token_leak_no_snapping": true,
+      "boundary_is_mmap": true,
+      "empty_docs_sample_join_framing": true,
+      "internal_0x1e_not_framing": true,
+      "last_tail_domains": true,
+      "manifest_sha": true,
+      "refuse_a3_with_meta": true,
+      "refuse_container_version": true,
+      "refuse_framing_policy_a3": true,
+      "refuse_m15_sha": true,
+      "refuse_meta_partial_tail": true,
+      "refuse_meta_sha": true,
+      "refuse_meta_sha_null": true,
+      "refuse_seps_sha": true,
+      "refuse_tokens_count_hash": true,
+      "startup_rss_bounded_not_5_2gb": true,
+      "token_stream_is_mmap": true,
+      "token_stream_lazy_flag": true,
+      "token_stream_mmap_size": true,
+      "vector_lookup_boundary": true,
+      "vector_lookup_byte": true,
+      "vector_rank_probes": true,
+      "vector_select_token_probes": true
+    },
+    "a10_refusal_all_pass": true
+  },
+  "exhaustive_reference": {
+    "a3_all_patterns": 19,
+    "a10_all_patterns": 42,
+    "a3_status_counts": {
+      "BOUNDARY": 0,
+      "FORCED": 8,
+      "FORK": 4,
+      "OFF_CORPUS": 7
+    },
+    "a10_status_counts": {
+      "FORCED": 17,
+      "FORK": 21,
+      "OFF_CORPUS": 4
+    },
+    "a10_cross_shard_patterns": 30,
+    "a10_sep_next_patterns": 7
+  }
+}
