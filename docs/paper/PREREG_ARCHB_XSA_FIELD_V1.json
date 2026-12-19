@@ -1,0 +1,156 @@
+{
+  "schema": "emender-prereg-v1",
+  "gate_id": "ARCH-B-XSA-FIELD-V1",
+  "claim_row": "C0-ARCH-B-XSA-FIELD-DEV1",
+  "title": "Architecture B xsa-native token-field validation gate on fresh S3-PD shard 1",
+  "development_only": true,
+  "operator_authorized": true,
+  "scope": "one canonical A10 xsa byte container + accepted Tier1 sidecar + xsa token-view exact depths 7..16; no Tier2 feature/build; development-only bounded deep-context gate",
+  "data": {
+    "row": "S3-PD",
+    "shard": 1,
+    "docs_npz": "/mnt/nvme2n1/erikg/emend/natural-lora-v1/scale/out/s3-v2/shard_00001/docs.npz",
+    "docs_npz_sha256": "b2defbd9eaf3b36874d37218778b813fb51f075925664a9626c67a6ce9113570",
+    "shard_manifest_sha256": "8d226c254902ccc8bb4621f86f92748b0b0198defe23d1fc1d0aa96061a71854",
+    "source_path": "/mnt/nvme2n1/erikg/pile.txt",
+    "source_stat_bytes": 1307910802540,
+    "tokenizer_sha256": "18e309ad7f9c60037eaf26aca401a96128187cad2bdfa01a508dca7526bf6300",
+    "preflight_receipt_sha256": "1d75a30b8a3de4aa079be1b72e565de9d757c28b5a84d570d9b58d743350d4b9",
+    "preflight_tokens_sha256": "36016c308d020444c26ca269b42212b3e045e066b7e4c67a9af0aef096b0c344",
+    "host_pretraining_exposure": "unverified",
+    "not_final_post_cutoff_C3": true
+  },
+  "split": {
+    "rule": "lexicographic 32-byte content SHA-256 rank parity; even=calibration, odd=evaluation; calibration_rank % 5 folds",
+    "calibration_documents": 2048,
+    "calibration_positions": 16384,
+    "calibration_target_bytes": 73873,
+    "evaluation_documents": 2048,
+    "evaluation_positions": 16384,
+    "evaluation_target_bytes": 73755,
+    "calibration_fold_doc_counts": [
+      410,
+      410,
+      410,
+      409,
+      409
+    ],
+    "fresh_not_prior_shard_00000": true,
+    "evaluation_untouched_until_checkpoints_frozen": true,
+    "eligibility_rule": "document eligible iff every depth7..16 context pattern across its 8 targets has xsa byte interval width <= 10 from read-only xsa query --count; context-only answer-free; all 8 targets of eligible docs retained; excluded docs not host-scored",
+    "eligibility_byte_width_cap": 10,
+    "calibration_eligible_documents": 1746,
+    "calibration_eligible_positions": 13968,
+    "calibration_eligible_target_bytes": 64465,
+    "calibration_excluded_documents": 302,
+    "calibration_eligible_fold_doc_counts": [
+      349,
+      348,
+      350,
+      359,
+      340
+    ],
+    "evaluation_eligible_documents": 1748,
+    "evaluation_eligible_positions": 13984,
+    "evaluation_eligible_target_bytes": 64161,
+    "evaluation_excluded_documents": 300
+  },
+  "host": {
+    "model": "OLMoMicro 275M",
+    "path": "/mnt/nvme2n1/erikg/emend/olmicro/models/275m",
+    "precision": "bf16",
+    "single_row_forward": true,
+    "vocab_size": 100352,
+    "context": "canonical ids[0:p] for target p in 32..39",
+    "no_cpu_or_gguf": true
+  },
+  "archive": {
+    "architecture": "B: canonical xsa byte container + Tier1 sidecar + xsa token-view",
+    "container_path": "/mnt/nvme2n1/erikg/sal-stride/stride10g/c10g-k6.sxi2",
+    "container_sha256": "5f133df37dd24cea64d410a66320b8c60831b1d565edf1df78e779e9eedaf9c7",
+    "tier1_manifest_path": "/mnt/nvme2n1/erikg/emend/natural-lora-v1/wave0/byte_native_dev1/tokenizer_sidecar_a10/manifest.json",
+    "tier1_manifest_sha256": "15cf7a5c5df4cb91af4180360f2be2d3cf5c9fd7333366fc330c1fea3f726534",
+    "xsa_binary": "/home/erikg/sxgc/xsa/target/release/xsa",
+    "xsa_binary_sha256": "0acad183d9be767d25313a0acbc8e32e27eb43394169b871ff0cd4e234dde976",
+    "schema_id": "sxgc-arch-b-token-view-next-token-schema-v1",
+    "queried_depths": [
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16
+    ],
+    "unqueried_forced_absent_depths": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "exact_budget": 100000,
+    "sampling": false,
+    "shortlist": false,
+    "estimator": "content_token_split_sep",
+    "sep_id": 100278,
+    "term_id": 100279,
+    "tier2_not_used_for_features": true,
+    "no_rebuild_or_mutation": true,
+    "eligibility_rule": "exact byte interval width <= 10 for all depth7..16 contexts of the 8 targets via read-only xsa query --count; answer-free context-only document eligibility; excluded docs reported and not host-scored"
+  },
+  "gate": {
+    "variant": "rich_independent",
+    "depth_features": 21,
+    "host_features": 6,
+    "hidden": 12,
+    "estimator": "independent",
+    "alpha": "softplus(log_alpha)+1e-6",
+    "standardize": "train_only",
+    "optimizer": {
+      "name": "Adam",
+      "lr": 0.05,
+      "weight_decay": 0.0001
+    },
+    "max_epochs": 600,
+    "patience": 60,
+    "folds": 5,
+    "seeds": [
+      20261216,
+      20261217,
+      20261218,
+      20261219,
+      20261220
+    ],
+    "ensemble": "arithmetic mean of five fold emended target probabilities",
+    "no_tuning_on_shard1": true
+  },
+  "evaluation": {
+    "delta_bpb": "emended_bpb - host_bpb over 13984 eligible evaluation positions / 64161 bytes",
+    "bootstrap": {
+      "resamples": 20000,
+      "seed": 20261217,
+      "cluster": "document",
+      "evaluation_documents": 1748
+    },
+    "pass_rule": "delta_bpb < 0 AND entire 95% document-cluster bootstrap interval < 0",
+    "fail_closed": true,
+    "no_tuning_on_failure": true
+  },
+  "scope_exclusions": [
+    "full 16-depth",
+    "multi-tokenizer",
+    "general memory",
+    "post-cutoff/C3",
+    "final U3",
+    "generation/task",
+    "serving/scale/G4",
+    "production",
+    "A3/C2/C4 claims",
+    "Tier1/Tier2/container mutation"
+  ]
+}
